@@ -1,7 +1,7 @@
 // Bridges a small, deliberately narrow IPC surface into the renderer via
 // contextBridge. The renderer detects we're inside the desktop app by
 // checking `window.localpix` — if it exists, native folder picking is
-// available; otherwise (web/Docker mode) the "Change…" button stays hidden.
+// available; otherwise (web mode) the "Change…" button stays hidden.
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('localpix', {

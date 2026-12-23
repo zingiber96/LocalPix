@@ -19,7 +19,7 @@ const pdf = require('./lib/pdf');
 // WEBPConvert release is no longer recognized (two renames is enough).
 //
 // outputDir is mutable at runtime so the Electron host can update it when
-// the user picks a new folder via the native dialog. Web/Docker mode reads
+// the user picks a new folder via the native dialog. Web mode reads
 // the env var at startup and never reassigns.
 let outputDir =
   process.env.LOCALPIX_OUTPUT_DIR ||

@@ -12,6 +12,11 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
 - **Checksums.** Each release now includes a `SHA256SUMS.txt` file for
   verifying the installers.
 
+### Removed
+
+- **Docker.** Removed the Docker files. The image no longer started, and
+  the desktop app never used it.
+
 ### Security
 
 - **Dependencies.** Updated the build-time packages `tar`,
