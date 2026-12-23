@@ -82,11 +82,14 @@ Theme: complete, granular control over every conversion.
 Animation, RAW input, a choice of languages, and a choice of install folder
 on Windows.
 
-Animation is built and waiting for the release:
+Animation and RAW input are built and waiting for the release:
 - 🔨 Animated GIF/WebP/AVIF round-trip
 - 🔨 Per-format animation options (loop, FPS, frame skip)
 - 🔨 Frame extraction (animated → series of stills)
 - 🔨 In-row animation preview
+- 🔨 Camera RAW input (DNG, NEF, CR2, CR3, ARW, RAF and more) through
+  `flashraw`, a WebAssembly decoder that runs in Node. This was blocked until
+  one existed.
 
 ### v1.6 — Smart choices
 - 📋 Live quality preview with size estimate
@@ -105,14 +108,6 @@ Animation is built and waiting for the release:
 - 📋 OS shell integration (macOS Quick Action / Windows "Send To")
 - 📋 Preset import/export as JSON
 - 📋 File association ("Open with LocalPix")
-
----
-
-## Deferred / blocked
-
-| Item | Status | Reason |
-|---|---|---|
-| **RAW input** (DNG/NEF/CR2/ARW…) | ⏸️ blocked (re-gated 2026-08-11) | magick-wasm only extracts the embedded preview thumbnail. `libraw-wasm` 1.6 remains web-only — built for `web,worker` with pthreads/SharedArrayBuffer; upstream's own integration tests run it in headless Chromium because it cannot run in Node. `lightdrift-libraw` (native addon) is alpha and links a system LibRaw (`-lraw`, no prebuilds, no vendored sources) — unshippable as a self-contained app. Remaining viable path: decode client-side in the browser/renderer (where libraw-wasm works; needs COOP/COEP for SharedArrayBuffer) and hand pixels to the server — an architecture change worth its own release decision. |
 
 ---
 
@@ -148,5 +143,6 @@ Animation is built and waiting for the release:
   GitHub Releases API — never automatic, never carrying data. Any future
   network touch must meet that same bar and be documented in the README FAQ.
 - **Hybrid decode** — `sharp` owns the hot path (and the byte-identical
-  guarantee depends on it); `lib/magick.js` owns everything else. Adding a
+  guarantee depends on it); `lib/pdf.js` and `lib/raw.js` own PDF and camera
+  RAW; `lib/magick.js` owns everything else. Adding a
   format is ideally one `ENCODERS` entry + one `FORMAT_OPTIONS` entry.

@@ -11,6 +11,7 @@ const fs = require('fs');
 const magick = require('./lib/magick');
 const pdf = require('./lib/pdf');
 const animation = require('./lib/animation');
+const raw = require('./lib/raw');
 
 // Output dir and port are configurable so the same server can run as a
 // standalone process (`npm start`) or be embedded in the Electron app.
@@ -55,10 +56,10 @@ function setOutputDir(newDir) {
 //
 // Decode strategy: sharp handles the formats its prebuilt libvips reads
 // natively (JPEG/PNG/WebP/AVIF/GIF/TIFF — see SHARP_NATIVE_SOURCES below).
-// Everything else (HEIF, PSD, BMP, and any future addition like JXL/JP2/EXR/
-// RAW) is routed through magick-wasm (lib/magick.js), which decodes to raw
-// RGBA that we hand back to sharp for the rest of the pipeline. This unifies
-// what used to be four bespoke decoder libraries (ag-psd, heic-decode,
+// Everything else (HEIF, PSD, BMP, JXL, JP2, EXR) is routed through
+// magick-wasm (lib/magick.js), which decodes to raw RGBA that we hand back to
+// sharp for the rest of the pipeline. PDF and camera RAW have decoders of
+// their own (lib/pdf.js, lib/raw.js). This unifies what used to be four bespoke decoder libraries (ag-psd, heic-decode,
 // libheif-js, bmp-js) into one consistent code path.
 //
 // HEIF policy: we accept .heic/.heif (HEVC-in-HEIF) as input. We do NOT
@@ -78,11 +79,8 @@ const INPUT_MIMES = new Set([
   'image/jp2', 'image/jpx', 'image/jpm',
   'image/x-exr', 'image/exr', 'image/aces',
   'application/pdf',
-  // Note: RAW camera formats (NEF/CR2/DNG/ARW/etc.) were investigated for
-  // v1.2 — magick-wasm "accepts" them but only extracts the tiny embedded
-  // preview (typically 160×120), not the full demosaiced sensor data. That
-  // would surprise users expecting their full image, so RAW input stays
-  // deferred until we wire a real RAW decoder (libraw-wasm or similar).
+  // Camera RAW files are matched by extension only (raw.EXTENSIONS): browsers
+  // send no MIME type for most of them, and image/tiff for some.
 ]);
 const INPUT_EXTS = new Set([
   '.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif',
@@ -91,6 +89,7 @@ const INPUT_EXTS = new Set([
   '.jxl', '.pdf',
   '.jp2', '.j2k', '.jpf', '.jpx',
   '.exr',
+  ...raw.EXTENSIONS,
 ]);
 
 // -- Small helpers ------------------------------------------------------------
@@ -110,10 +109,11 @@ function parseHexColor(s) {
 
 // detectSourceKind: which decoder path do we take?
 // Returns one of: jpeg, png, webp, avif, gif, heif, tiff, bmp, svg, psd, jxl,
-// jp2, exr, pdf, unknown.
+// jp2, exr, pdf, raw, unknown.
 function detectSourceKind(file) {
   const ext = path.extname(file.originalname || '').toLowerCase();
   const mime = (file.mimetype || '').toLowerCase();
+  if (raw.EXTENSIONS.has(ext)) return 'raw';
   if (ext === '.pdf' || mime === 'application/pdf') return 'pdf';
   if (ext === '.psd' || mime.includes('photoshop') || mime === 'application/psd') return 'psd';
   if (ext === '.bmp' || mime === 'image/bmp') return 'bmp';
@@ -148,7 +148,7 @@ const SHARP_NATIVE_SOURCES = new Set([
 // Build a sharp pipeline from the uploaded buffer. SVG keeps its density-
 // aware decode; sharp-native formats pass through unchanged; everything else
 // is decoded by magick-wasm to raw RGBA and re-entered into sharp's pipeline.
-async function buildSourcePipeline(file, sourceKind, { density, pdfPage }) {
+async function buildSourcePipeline(file, sourceKind, { density, pdfPage, keepMetadata }) {
   if (sourceKind === 'svg') {
     return sharp(file.buffer, { density });
   }
@@ -158,6 +158,14 @@ async function buildSourcePipeline(file, sourceKind, { density, pdfPage }) {
     // same density used for SVG input, then re-enters the sharp pipeline.
     const { png } = await pdf.renderPageToPng(file.buffer, { page: pdfPage, density });
     return sharp(png);
+  }
+
+  if (sourceKind === 'raw') {
+    const { width, height, data, exif } = await raw.decodeToRawRgba(file.buffer);
+    // Every pixel is opaque, so drop the alpha channel.
+    const pipeline = sharp(data, { raw: { width, height, channels: 4 } }).removeAlpha();
+    // Decoded pixels carry no metadata, so put it back if it's wanted.
+    return keepMetadata ? pipeline.withExif(exif) : pipeline;
   }
 
   // sharp reads still AVIF but refuses image sequences (major brand 'avis'),
@@ -171,7 +179,7 @@ async function buildSourcePipeline(file, sourceKind, { density, pdfPage }) {
     return sharp(file.buffer);
   }
 
-  // heif, psd, bmp — and any future v1.x format (jxl, jp2, exr, raw, …).
+  // heif, psd, bmp, jxl, jp2, exr — and any future format magick-wasm reads.
   // See lib/magick.js for the wrapper; Phase 0 validation report for the
   // per-format gating decisions and known limitations (no Ghostscript so
   // PDF input needs a separate decoder; HEIC output stays excluded).
@@ -1036,7 +1044,8 @@ function createApp() {
         frameCount = result.count;
         ctx.outDims = result.outDims;
       } else {
-        let pipeline = await buildSourcePipeline(req.file, sourceKind, { density, pdfPage });
+        let pipeline = await buildSourcePipeline(req.file, sourceKind,
+          { density, pdfPage, keepMetadata: !opts._stripMetadata });
         pipeline = await applyTransforms(pipeline, transforms);
         outputBuffer = await encoder.encode(pipeline, opts, ctx);
       }

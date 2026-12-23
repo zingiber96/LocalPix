@@ -25,6 +25,12 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
 - **Animation preview.** A play button on the file row shows the
   original, the frames the current settings would keep, and the
   converted file.
+- **Camera RAW input.** Read RAW photos from most cameras and phones,
+  including DNG, NEF, CR2, CR3, ARW, RAF, RW2 and ORF. Photos are
+  decoded at full size from the sensor data, fully offline, and come out
+  upright with the camera's white balance and any lens corrections stored
+  in the file. With "Strip metadata" off, the camera, lens, exposure,
+  date and location are kept.
 - **Checksums.** Each release now includes a `SHA256SUMS.txt` file for
   verifying the installers.
 
