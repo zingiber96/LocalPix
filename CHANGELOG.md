@@ -59,6 +59,11 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
   `cross-spawn`, `minimatch`, `node-gyp` and `semver` to close the 22
   open Dependabot alerts.
 
+### Removed
+
+- **Docker.** Removed the Docker files. The image no longer started, and
+  the desktop app never used it.
+
 ## [1.4.3] — 2026-10-27
 
 ### Added

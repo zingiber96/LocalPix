@@ -246,19 +246,6 @@ A few minutes later, a **draft release** appears in the Releases page with the D
 
 For testing the build pipeline without creating a release, use the **workflow_dispatch** trigger from the Actions tab — artifacts will be uploaded to the workflow run only.
 
-### Run as a headless server (Docker)
-
-For a server-only deployment without a desktop window:
-
-```bash
-docker compose up --build
-# or
-docker build -t localpix .
-docker run -p 3000:3000 -v "$(pwd)/output:/app/output" localpix
-```
-
-Open `http://localhost:3000`. Output files persist to the host's `./output` via bind mount.
-
 ### Adding a new output format
 
 1. Add an entry to `ENCODERS` in `server.js` (existing entries are good templates — sharp-native ones return `pipeline.format().toBuffer()`, magick-routed ones go through `lib/magick.js`).
