@@ -742,6 +742,13 @@ async function convertAnimation(file, sourceKind, info, request, { targetFormat,
   }
 
   const frames = animation.readFrames(file.buffer, sourceKind, info, index, transform);
+  if (count === 1) {
+    // Skipping left a single frame, so save it as the still image it now is.
+    const { value: frame } = await frames.next();
+    await frames.return();
+    const buffer = await ENCODERS[targetFormat].encode(animation.openFrame(frame), opts, {});
+    return { buffer, count, outDims: { width: frame.width, height: frame.height } };
+  }
   if (targetFormat === 'avif') {
     const { buffer, width, height } = await animation.encodeAvif(frames, {
       ...timing,
