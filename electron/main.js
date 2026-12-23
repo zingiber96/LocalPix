@@ -193,6 +193,22 @@ ipcMain.handle('localpix:set-language', (_event, code) => {
   buildMenu();
 });
 
+// Small choices the page remembers between launches, stored in config.json as
+// { settings: { name: text } }. Synchronous so the saved theme applies before
+// the window first draws. Saving null forgets a setting.
+const SETTING_NAMES = ['theme', 'filename-template', 'max-file-size-idx'];
+ipcMain.on('localpix:get-settings', (event) => { event.returnValue = readConfig().settings || {}; });
+ipcMain.handle('localpix:save-setting', (_event, name, value) => {
+  if (!SETTING_NAMES.includes(name)) throw new Error('Unknown setting.');
+  if (value !== null && (typeof value !== 'string' || value.length > 1000)) {
+    throw new Error('Setting must be a short text.');
+  }
+  const cfg = readConfig();
+  const settings = { ...cfg.settings, [name]: value };
+  if (value === null) delete settings[name];
+  writeConfig({ ...cfg, settings });
+});
+
 // Settings presets — stored in config.json next to outputDir. The renderer
 // owns the shape ({ name: { target, opts, transforms } }); main just
 // persists it. Guard the size so a runaway renderer can't bloat the file.

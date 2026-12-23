@@ -58,6 +58,9 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
   tried to download a spellcheck dictionary from Google at launch on
   Windows and Linux. No image data was involved, but LocalPix should not
   use the network on its own, so spellcheck there is now off.
+- **Settings the desktop app forgot.** The theme, filename template and
+  maximum file size went back to their defaults every time the app was
+  opened. They are now remembered.
 
 ### Security
 

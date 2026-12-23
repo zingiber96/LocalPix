@@ -5,12 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LocalPix</title>
   <script>
+    // Choices remembered between visits. A browser keeps them in localStorage.
+    // The desktop app keeps them in config.json, because its page has a new
+    // port, and so an empty localStorage, every launch.
+    const savedSettings = {
+      desktop: window.localpix && window.localpix.saveSetting ? window.localpix : null,
+      get(name) {
+        if (this.desktop) return this.desktop.settings[name] ?? null;
+        try { return localStorage.getItem(`localpix-${name}`); } catch (e) { return null; /* private mode etc. */ }
+      },
+      set(name, value) {
+        if (this.desktop) { this.desktop.saveSetting(name, value).catch(() => {}); return; }
+        try { localStorage.setItem(`localpix-${name}`, value); } catch (e) { /* private mode etc. */ }
+      },
+      forget(name) {
+        if (this.desktop) { this.desktop.saveSetting(name, null).catch(() => {}); return; }
+        try { localStorage.removeItem(`localpix-${name}`); } catch (e) { /* private mode etc. */ }
+      },
+    };
+
     // Apply persisted theme as early as possible to avoid a light-to-dark flash.
     (function () {
-      try {
-        var t = localStorage.getItem('localpix-theme');
-        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
-      } catch (e) { /* private mode etc. */ }
+      const theme = savedSettings.get('theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
     })();
   </script>
   <style>
@@ -2182,18 +2199,13 @@
   pdfAllPages.addEventListener('change', refreshPdfControls);
   const filenameTemplateInput = document.getElementById('filename-template');
 
-  // Persist the filename template across sessions (web localStorage; the
-  // Electron app shares the same renderer storage).
-  try {
-    const savedTpl = localStorage.getItem('localpix-filename-template');
-    if (savedTpl) filenameTemplateInput.value = savedTpl;
-  } catch (e) { /* private mode etc. */ }
+  // Persist the filename template across sessions.
+  const savedTpl = savedSettings.get('filename-template');
+  if (savedTpl) filenameTemplateInput.value = savedTpl;
   filenameTemplateInput.addEventListener('input', () => {
-    try {
-      const v = filenameTemplateInput.value.trim();
-      if (v) localStorage.setItem('localpix-filename-template', v);
-      else localStorage.removeItem('localpix-filename-template');
-    } catch (e) { /* private mode etc. */ }
+    const v = filenameTemplateInput.value.trim();
+    if (v) savedSettings.set('filename-template', v);
+    else savedSettings.forget('filename-template');
   });
 
   // Token chips insert at the caret (replacing any selection) and re-focus
@@ -2216,7 +2228,7 @@
   // Discrete slider stops; default 250 MB, rightmost is "No limit". Files over
   // the cap are rejected at add time — before any upload — and the cap also
   // travels to the server as ?maxBytes= so it's enforced there too.
-  // Persisted like the filename template (localStorage in both modes).
+  // Persisted like the filename template.
   const MAX_SIZE_STOPS_MB = [10, 25, 50, 100, 250, 500, 1024, 2048, Infinity];
   const MAX_SIZE_DEFAULT_IDX = 4; // 250 MB — keep in sync with the HTML value
   const maxSizeSlider  = document.getElementById('max-file-size');
@@ -2232,25 +2244,18 @@
     return mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`;
   }
   (function initMaxFileSize() {
-    try {
-      const raw = localStorage.getItem('localpix-max-file-size-idx');
-      const idx = raw === null ? NaN : Number(raw);
-      if (Number.isInteger(idx) && idx >= 0 && idx < MAX_SIZE_STOPS_MB.length) {
-        maxSizeSlider.value = String(idx);
-      }
-    } catch (e) { /* private mode etc. */ }
+    const raw = savedSettings.get('max-file-size-idx');
+    const saved = raw === null ? NaN : Number(raw);
+    if (Number.isInteger(saved) && saved >= 0 && saved < MAX_SIZE_STOPS_MB.length) {
+      maxSizeSlider.value = String(saved);
+    }
     setText(maxSizeValueEl, maxFileSizeLabel());
     maxSizeSlider.addEventListener('input', () => {
       setText(maxSizeValueEl, maxFileSizeLabel());
-      try {
-        const idx = Number(maxSizeSlider.value);
-        // At the default — store nothing rather than a sentinel.
-        if (idx === MAX_SIZE_DEFAULT_IDX) {
-          localStorage.removeItem('localpix-max-file-size-idx');
-        } else {
-          localStorage.setItem('localpix-max-file-size-idx', String(idx));
-        }
-      } catch (e) { /* private mode etc. */ }
+      const idx = Number(maxSizeSlider.value);
+      // At the default — store nothing rather than a sentinel.
+      if (idx === MAX_SIZE_DEFAULT_IDX) savedSettings.forget('max-file-size-idx');
+      else savedSettings.set('max-file-size-idx', String(idx));
     });
   })();
 
@@ -4578,7 +4583,7 @@
 
   // -- Theme toggle ---------------------------------------------------------
   // Three implicit states from the user's perspective: light, dark, auto.
-  // "Auto" = no localStorage entry; the @media(prefers-color-scheme) rules
+  // "Auto" = nothing saved; the @media(prefers-color-scheme) rules
   // pick the theme. Once the user clicks the toggle, their choice is
   // persisted and overrides the system preference for this app.
   (function initThemeToggle() {
@@ -4600,11 +4605,11 @@
 
       if (theme === 'light' || theme === 'dark') {
         document.documentElement.dataset.theme = theme;
-        try { localStorage.setItem('localpix-theme', theme); } catch (e) {}
+        savedSettings.set('theme', theme);
       } else {
         // 'auto' — clear override and fall back to system pref
         delete document.documentElement.dataset.theme;
-        try { localStorage.removeItem('localpix-theme'); } catch (e) {}
+        savedSettings.forget('theme');
       }
 
       // Two RAFs guarantees the new theme has painted before we re-enable
