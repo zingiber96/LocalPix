@@ -31,6 +31,12 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
   upright with the camera's white balance and any lens corrections stored
   in the file. With "Strip metadata" off, the camera, lens, exposure,
   date and location are kept.
+- **Languages.** LocalPix is now available in German, Spanish, French,
+  Brazilian Portuguese, Japanese and Simplified Chinese as well as English
+  (#15). It follows your system's language, and the menu at the top right
+  switches at any time. The translations were made by machine and may
+  contain mistakes; a link at the bottom of the window lets you report
+  one. Everything is built in, so nothing is downloaded.
 - **Checksums.** Each release now includes a `SHA256SUMS.txt` file for
   verifying the installers.
 - **Choose the install folder on Windows.** Setup now asks where to put

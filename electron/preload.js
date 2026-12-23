@@ -13,6 +13,10 @@ contextBridge.exposeInMainWorld('localpix', {
   // and is the web-mode fallback).
   getPresets:         () => ipcRenderer.invoke('localpix:get-presets'),
   setPresets:         (presets) => ipcRenderer.invoke('localpix:set-presets', presets),
+  // Interface language, read once per page load. The choice is saved in
+  // config.json because the native menus need it too.
+  language:           ipcRenderer.sendSync('localpix:get-language'),
+  setLanguage:        (code) => ipcRenderer.invoke('localpix:set-language', code),
   // Subscribe to changes pushed by the main process (e.g. after the user
   // changes the folder via the menu rather than the in-window button).
   onOutputFolderChanged: (handler) => {

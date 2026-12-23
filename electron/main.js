@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Menu, shell, dialog, ipcMain, nativeTheme, nativeImage, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const i18n = require('../public/i18n');
 
 // Mark ourselves to the embedded server so /api/config can tell the frontend
 // it's running inside the desktop app (controls whether the "Change…" button
@@ -47,6 +48,24 @@ function writeConfig(cfg) {
   fs.renameSync(tmp, configPath); // atomic on the same filesystem
 }
 
+// Interface language: the one picked in the window if there is one, otherwise
+// the first of the system's preferred languages that has a translation. The
+// window asks for it through the preload script, so both always agree.
+let language = 'en';
+let dictionary = {};
+
+function useLanguage(code) {
+  language = i18n.pickLanguage([code]);
+  try {
+    dictionary = language === 'en' ? {}
+      : JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'public', 'i18n', `${language}.json`), 'utf8'));
+  } catch (e) {
+    dictionary = {}; // falls back to English text
+  }
+}
+
+const t = (text, params) => i18n.translate(language, dictionary, text, params);
+
 // Default output folder if the user has never picked one. Goes into the
 // system Documents folder under a subfolder named after the app — Documents
 // is the more natural home for image outputs the user expects to keep, vs.
@@ -81,31 +100,47 @@ const { startServer, getOutputDir, setOutputDir } = require('../server');
 let mainWindow = null;
 let serverInfo = null;
 
+// Electron labels its standard menus (File, Edit, …) in English only, so
+// rebuild them with translated labels. Everything else about each item still
+// comes from its role.
+function translatedRoleMenu(role) {
+  const translateItem = (item) => {
+    if (item.type === 'separator') return { type: 'separator' };
+    const label = item.label.replace(app.name, '{app}');
+    return {
+      role: item.role,
+      label: t(label, { app: app.name }),
+      ...(item.submenu && { submenu: item.submenu.items.map(translateItem) }),
+    };
+  };
+  return translateItem(Menu.buildFromTemplate([{ role }]).items[0]);
+}
+
 function buildMenu() {
   const isMac = process.platform === 'darwin';
   const template = [
-    ...(isMac ? [{ role: 'appMenu' }] : []),
-    { role: 'fileMenu' },
-    { role: 'editMenu' },
+    ...(isMac ? [translatedRoleMenu('appMenu')] : []),
+    translatedRoleMenu('fileMenu'),
+    translatedRoleMenu('editMenu'),
     {
-      label: 'Output',
+      label: t('Output'),
       submenu: [
         {
-          label: 'Open Output Folder',
+          label: t('Open Output Folder'),
           accelerator: 'CmdOrCtrl+O',
           // Read getOutputDir() at click-time so this always opens the
           // currently-active folder, not whatever was set at app launch.
           click: () => shell.openPath(getOutputDir()),
         },
         {
-          label: 'Change Output Folder…',
+          label: t('Change Output Folder…'),
           accelerator: 'CmdOrCtrl+Shift+O',
           click: () => pickOutputFolder(),
         },
       ],
     },
-    { role: 'viewMenu' },
-    { role: 'windowMenu' },
+    translatedRoleMenu('viewMenu'),
+    translatedRoleMenu('windowMenu'),
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -115,7 +150,7 @@ function buildMenu() {
 // an unwritable location.
 async function pickOutputFolder() {
   const result = await dialog.showOpenDialog(mainWindow, {
-    title: 'Choose output folder',
+    title: t('Choose output folder'),
     properties: ['openDirectory', 'createDirectory'],
     defaultPath: getOutputDir(),
   });
@@ -126,8 +161,8 @@ async function pickOutputFolder() {
     setOutputDir(chosen); // server validates writability and creates if needed
   } catch (e) {
     dialog.showErrorBox(
-      'Cannot use that folder',
-      `LocalPix could not write to:\n${chosen}\n\n${e.message}`
+      t('Cannot use that folder'),
+      `${t('LocalPix could not write to:')}\n${chosen}\n\n${e.message}`
     );
     return null;
   }
@@ -148,6 +183,15 @@ async function pickOutputFolder() {
 ipcMain.handle('localpix:get-output-folder',    () => getOutputDir());
 ipcMain.handle('localpix:select-output-folder', () => pickOutputFolder());
 ipcMain.handle('localpix:open-output-folder',   () => shell.openPath(getOutputDir()));
+
+// Synchronous on purpose: the page needs it before it draws any text.
+ipcMain.on('localpix:get-language', (event) => { event.returnValue = language; });
+ipcMain.handle('localpix:set-language', (_event, code) => {
+  if (!Object.hasOwn(i18n.LANGUAGES, code)) throw new Error('Unknown language.');
+  useLanguage(code);
+  writeConfig({ ...readConfig(), language });
+  buildMenu();
+});
 
 // Settings presets — stored in config.json next to outputDir. The renderer
 // owns the shape ({ name: { target, opts, transforms } }); main just
@@ -231,12 +275,14 @@ app.whenReady().then(async () => {
   // download happens anyway.
   session.defaultSession.setSpellCheckerLanguages([]);
 
+  useLanguage(i18n.pickLanguage([readConfig().language, ...app.getPreferredSystemLanguages()]));
+
   try {
     serverInfo = await startServer(0); // 0 = OS-assigned free port
   } catch (err) {
     dialog.showErrorBox(
-      'LocalPix failed to start',
-      `Could not start the local conversion server.\n\n${err.message}`
+      t('LocalPix failed to start'),
+      `${t('Could not start the local conversion server.')}\n\n${err.message}`
     );
     app.quit();
     return;
