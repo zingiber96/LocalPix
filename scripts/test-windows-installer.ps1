@@ -1,0 +1,222 @@
+# Installs, upgrades and uninstalls LocalPix for real on Windows, and checks
+# that files belonging to the user are never touched (see build/installer.nsh).
+#
+# Runs in CI (.github/workflows/windows-installer.yml). Don't run it on a PC
+# where you use LocalPix: it removes the installed copy.
+#
+#   pwsh scripts/test-windows-installer.ps1 -Installer <new.exe> -OldInstaller <v1.4.3.exe>
+
+param(
+  [Parameter(Mandatory)] [string] $Installer,
+  [Parameter(Mandatory)] [string] $OldInstaller,
+  [string] $ScreenshotDir = 'installer-screenshots'
+)
+$ErrorActionPreference = 'Stop'
+$Installer = (Resolve-Path $Installer).Path
+$OldInstaller = (Resolve-Path $OldInstaller).Path
+New-Item -ItemType Directory -Force $ScreenshotDir | Out-Null
+$ScreenshotDir = (Resolve-Path $ScreenshotDir).Path
+
+$script:failed = 0
+function Check([string] $name, [bool] $ok, [string] $detail = '') {
+  $tag = if ($ok) { 'PASS' } else { 'FAIL'; }
+  Write-Host "$tag  $name$(if ($detail) { " - $detail" })"
+  if (-not $ok) { $script:failed++ }
+}
+
+# --- Driving the installer window -------------------------------------------
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class Win {
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc p, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, StringBuilder l);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  public static IntPtr Dialog(uint pid) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      var c = new StringBuilder(64); GetClassName(h, c, 64);
+      if (p == pid && IsWindowVisible(h) && c.ToString() == "#32770") { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  // Visible, enabled control with this id anywhere inside the dialog.
+  public static IntPtr Control(IntPtr dlg, int id) {
+    IntPtr found = IntPtr.Zero;
+    EnumChildWindows(dlg, (h, l) => {
+      if (GetDlgCtrlID(h) == id && IsWindowVisible(h) && IsWindowEnabled(h)) { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  public static string Text(IntPtr h) { var s = new StringBuilder(1024); SendMessage(h, 0x000D, (IntPtr)1024, s); return s.ToString(); }
+  public static void SetText(IntPtr h, string t) { SendMessage(h, 0x000C, IntPtr.Zero, t); }
+  public static void Click(IntPtr h) { PostMessage(h, 0x00F5, IntPtr.Zero, IntPtr.Zero); }
+}
+'@
+
+function Save-Screenshot([string] $name) {
+  try {
+    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+    [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+    $bmp.Save((Join-Path $ScreenshotDir "$name.png"))
+  } catch { Write-Host "(no screenshot: $_)" }
+}
+
+# Click through the setup screens. $Dir is typed into the folder page.
+# Returns the folder the page offered before we changed it.
+function Install-WithWizard([string] $Dir, [string] $shot) {
+  $NEXT = 1; $FOLDER = 1019; $RUN_APP = 1203
+  $offered = $null
+  $p = Start-Process $Installer -PassThru
+  $deadline = (Get-Date).AddMinutes(4)
+  while (-not $p.HasExited) {
+    if ((Get-Date) -gt $deadline) {
+      Save-Screenshot "$shot-stuck"; $p.Kill(); throw "Installer got stuck ($shot)"
+    }
+    Start-Sleep -Milliseconds 700
+    $dlg = [Win]::Dialog($p.Id)
+    if ($dlg -eq [IntPtr]::Zero) { continue }
+    $next = [Win]::Control($dlg, $NEXT)
+    if ($next -eq [IntPtr]::Zero) { continue }   # copying files
+    $folder = [Win]::Control($dlg, $FOLDER)
+    $run = [Win]::Control($dlg, $RUN_APP)
+    if ($folder -ne [IntPtr]::Zero) {
+      if ($null -eq $offered) { $offered = [Win]::Text($folder) }
+      if ($Dir) { [Win]::SetText($folder, $Dir) }
+      Save-Screenshot "$shot-folder"
+    } elseif ($run -ne [IntPtr]::Zero) {
+      Save-Screenshot "$shot-finish"
+      [Win]::Click($run)                         # untick "Run LocalPix"
+      Start-Sleep -Milliseconds 300
+    } else {
+      Save-Screenshot "$shot-other"
+    }
+    [Win]::Click($next)
+  }
+  return $offered
+}
+
+function Install-Silent([string] $exe, [string] $Dir) {
+  # /D must come last and must not be quoted, even with spaces.
+  $a = if ($Dir) { "/S /D=$Dir" } else { '/S' }
+  $p = Start-Process $exe -ArgumentList $a -PassThru -Wait
+  return $p.ExitCode
+}
+
+function Get-InstallDir {
+  $k = Get-ChildItem 'HKCU:\Software' -ErrorAction SilentlyContinue |
+    ForEach-Object { Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue } |
+    Where-Object { $_.PSObject.Properties['InstallLocation'] -and $_.InstallLocation -like '*LocalPix*' }
+  return $(if ($k) { @($k)[0].InstallLocation } else { $null })
+}
+
+function Uninstall([string] $dir) {
+  # _?= makes the uninstaller run in place, so -Wait really waits. The
+  # uninstaller can't delete itself that way, so run a copy.
+  $copy = Join-Path $env:TEMP 'localpix-uninstall.exe'
+  Copy-Item (Join-Path $dir 'Uninstall LocalPix.exe') $copy -Force
+  Start-Process $copy -ArgumentList "/S _?=$dir" -Wait
+}
+
+function Test-Installed([string] $dir) {
+  (Test-Path "$dir\LocalPix.exe") -and (Test-Path "$dir\resources\app.asar")
+}
+
+function Test-AppStarts([string] $dir) {
+  $app = Start-Process "$dir\LocalPix.exe" -PassThru
+  try {
+    foreach ($i in 1..30) {
+      Start-Sleep 1
+      if ($app.HasExited) { return $false }
+      $pids = @(Get-Process LocalPix -ErrorAction SilentlyContinue).Id
+      $port = Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -ErrorAction SilentlyContinue |
+        Where-Object { $_.OwningProcess -in $pids } | Select-Object -First 1
+      if ($port) {
+        $cfg = Invoke-RestMethod "http://127.0.0.1:$($port.LocalPort)/api/config"
+        return [bool] $cfg.version
+      }
+    }
+    return $false
+  } finally {
+    Get-Process LocalPix -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep 2
+  }
+}
+
+$root = 'C:\lp-installer-test'
+if (Test-Path $root) { Remove-Item -Recurse -Force $root }
+New-Item -ItemType Directory $root | Out-Null
+
+Write-Host "`n== Upgrading a v1.4.3 install keeps it where it was"
+Install-Silent $OldInstaller | Out-Null
+$oldDir = Get-InstallDir
+Check 'v1.4.3 installed' (Test-Installed $oldDir) $oldDir
+$offered = Install-WithWizard '' 'upgrade'
+Check 'folder page offers the current folder' ($offered -eq $oldDir) $offered
+Check 'installed in the same folder' ((Get-InstallDir) -eq $oldDir) (Get-InstallDir)
+Check 'app starts' (Test-AppStarts $oldDir)
+
+Write-Host "`n== Moving it into a folder that already holds photos"
+$photos = "$root\LocalPix Photos"
+New-Item -ItemType Directory "$photos\resources" | Out-Null
+Set-Content "$photos\holiday.jpg" 'photo'
+Set-Content "$photos\resources\nested.jpg" 'photo'
+Install-WithWizard $photos 'photos' | Out-Null
+$dir = Get-InstallDir
+Check 'app gets its own subfolder' ($dir -eq "$photos\LocalPix") $dir
+Check 'app installed there' (Test-Installed $dir)
+Check 'old copy removed' (-not (Test-Path "$oldDir\LocalPix.exe"))
+Check 'app starts from the new folder' (Test-AppStarts $dir)
+
+Write-Host "`n== Silent upgrade with the user's files inside the app folder"
+Set-Content "$dir\converted.webp" 'output'
+New-Item -ItemType Directory "$dir\My exports" | Out-Null
+Set-Content "$dir\My exports\a.png" 'output'
+$code = Install-Silent $Installer
+Check 'upgrade succeeds' ($code -eq 0) "exit $code"
+Check 'stays in the same folder' ((Get-InstallDir) -eq $dir) (Get-InstallDir)
+Check 'app still installed' (Test-Installed $dir)
+Check 'files in the app folder kept' ((Test-Path "$dir\converted.webp") -and (Test-Path "$dir\My exports\a.png"))
+
+Write-Host "`n== A folder that can't be written to"
+$locked = "$root\locked"
+New-Item -ItemType Directory $locked | Out-Null
+icacls $locked /deny "$($env:USERNAME):(OI)(CI)(W)" | Out-Null
+$code = Install-Silent $Installer $locked
+Check 'installer refuses' ($code -ne 0) "exit $code"
+Check 'existing install untouched' ((Test-Installed $dir) -and ((Get-InstallDir) -eq $dir))
+icacls $locked /remove:d $env:USERNAME | Out-Null
+
+Write-Host "`n== Uninstall"
+Uninstall $dir
+Check 'app removed' (-not (Test-Path "$dir\LocalPix.exe"))
+Check 'photos kept' ((Test-Path "$photos\holiday.jpg") -and (Test-Path "$photos\resources\nested.jpg"))
+Check 'files in the app folder kept' ((Test-Path "$dir\converted.webp") -and (Test-Path "$dir\My exports\a.png"))
+$extra = @(Get-ChildItem $dir -Force -ErrorAction SilentlyContinue | Where-Object Name -notin 'converted.webp', 'My exports').Name
+Check 'nothing of the app left behind' ($extra.Count -eq 0) ($extra -join ', ')
+
+Write-Host "`n== Silent install into a used folder, then a clean uninstall"
+$used = "$root\LocalPix"
+New-Item -ItemType Directory $used | Out-Null
+Set-Content "$used\photo.png" 'photo'
+$code = Install-Silent $Installer $used
+Check 'app gets its own subfolder' (($code -eq 0) -and (Test-Installed "$used\LocalPix")) (Get-InstallDir)
+Uninstall "$used\LocalPix"
+Check 'app folder gone' (-not (Test-Path "$used\LocalPix"))
+Check 'photo kept' (Test-Path "$used\photo.png")
+
+Remove-Item -Recurse -Force $root
+Write-Host "`n$(if ($script:failed) { "$($script:failed) check(s) failed" } else { 'All checks passed' })"
+exit [int]($script:failed -gt 0)
