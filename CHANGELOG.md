@@ -9,12 +9,36 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Animated GIF, WebP and AVIF.** Animations now convert between the
+  three formats with their timing, loop count and transparency kept.
+  Before, only the first frame was converted, and animated AVIF files
+  could not be opened at all. Transforms apply to every frame. Animated
+  AVIF is slow to encode, so long or large clips can take minutes.
+- **Animation options.** When an animated file is in the list, each
+  format's options include a maximum frame rate, how many frames to
+  keep, and for GIF, WebP and AVIF the loop count. Dropping frames does
+  not change how long the animation runs. The options also work in
+  per-file settings and presets.
+- **Save frames as separate files.** Any output format can save the
+  frames of an animation as numbered images (`name-f001.png`,
+  `name-f002.png`, …).
+- **Animation preview.** A play button on the file row shows the
+  original, the frames the current settings would keep, and the
+  converted file.
 - **Checksums.** Each release now includes a `SHA256SUMS.txt` file for
   verifying the installers.
 - **Choose the install folder on Windows.** Setup now asks where to put
   LocalPix, so it can go on another drive (#14). The app always gets a
   folder of its own, and upgrading or uninstalling only removes files the
   app installed.
+
+### Changed
+
+- Converting an animated GIF, WebP or AVIF to one of those formats keeps
+  the animation by default. Choose "First frame only" for the earlier
+  behaviour. Still images convert exactly as before.
+- GIF's "Loop count" option is now the Loop setting in the animation
+  options, and only appears when an animated file is in the list.
 
 ### Security
 

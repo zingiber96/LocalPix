@@ -77,11 +77,16 @@ Theme: complete, granular control over every conversion.
 
 ## Planned
 
-### v1.5 — Animation (next)
-- 📋 Animated GIF/WebP/AVIF round-trip (currently flattened to first frame)
-- 📋 Per-format animation options (loop, FPS, frame skip)
-- 📋 Frame extraction (animated → series of stills)
-- 📋 In-row animation preview
+### v1.5 (next)
+
+Animation, RAW input, a choice of languages, and a choice of install folder
+on Windows.
+
+Animation is built and waiting for the release:
+- 🔨 Animated GIF/WebP/AVIF round-trip
+- 🔨 Per-format animation options (loop, FPS, frame skip)
+- 🔨 Frame extraction (animated → series of stills)
+- 🔨 In-row animation preview
 
 ### v1.6 — Smart choices
 - 📋 Live quality preview with size estimate
@@ -132,7 +137,8 @@ Theme: complete, granular control over every conversion.
   output to the original app, back to the pre-rename WEBPConvert. Every
   release re-verifies this. Mechanism: when nothing is customized, the request
   carries no `transforms` field and no metadata flags, so the pipeline is a
-  no-op beyond the WebP encode.
+  no-op beyond the WebP encode. The page sends an `animation` field (v1.5) only
+  for animated files, and the server ignores it for stills.
 - **No `innerHTML =` string interpolation** in `public/index.html` — DOM is
   built via the `el()` / `svgEl()` helpers (closed a class of CodeQL XSS
   alerts; don't reintroduce the sink).
