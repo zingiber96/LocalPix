@@ -42,6 +42,13 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
 - GIF's "Loop count" option is now the Loop setting in the animation
   options, and only appears when an animated file is in the list.
 
+### Fixed
+
+- **No more spellcheck download.** The desktop app's built-in browser
+  tried to download a spellcheck dictionary from Google at launch on
+  Windows and Linux. No image data was involved, but LocalPix should not
+  use the network on its own, so spellcheck there is now off.
+
 ### Security
 
 - **Dependencies.** Updated the build-time packages `tar`,

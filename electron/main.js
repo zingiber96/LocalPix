@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell, dialog, ipcMain, nativeTheme, nativeImage } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, ipcMain, nativeTheme, nativeImage, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -225,6 +225,12 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  // On Windows and Linux, Chromium downloads a spellcheck dictionary from
+  // Google at launch. LocalPix makes no network calls on its own, so leave it
+  // no language to fetch. Turning the spellchecker off is not enough: the
+  // download happens anyway.
+  session.defaultSession.setSpellCheckerLanguages([]);
+
   try {
     serverInfo = await startServer(0); // 0 = OS-assigned free port
   } catch (err) {
