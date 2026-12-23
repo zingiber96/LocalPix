@@ -59,6 +59,15 @@ public static class Win {
     }, IntPtr.Zero);
     return found;
   }
+  // Everything visible in the dialog, for the log when something goes wrong.
+  public static string Describe(IntPtr dlg) {
+    var lines = new List<string>();
+    EnumChildWindows(dlg, (h, l) => {
+      if (IsWindowVisible(h)) lines.Add(GetDlgCtrlID(h) + (IsWindowEnabled(h) ? "" : " (disabled)") + ": " + Text(h).Replace("\r\n", " "));
+      return true;
+    }, IntPtr.Zero);
+    return Text(dlg) + "\n    " + string.Join("\n    ", lines);
+  }
   public static string Text(IntPtr h) { var s = new StringBuilder(1024); SendMessage(h, 0x000D, (IntPtr)1024, s); return s.ToString(); }
   public static void SetText(IntPtr h, string t) { SendMessage(h, 0x000C, IntPtr.Zero, t); }
   public static void Click(IntPtr h) { PostMessage(h, 0x00F5, IntPtr.Zero, IntPtr.Zero); }
@@ -80,14 +89,18 @@ function Install-WithWizard([string] $Dir, [string] $shot) {
   $NEXT = 1; $FOLDER = 1019; $RUN_APP = 1203
   $offered = $null
   $p = Start-Process $Installer -PassThru
-  $deadline = (Get-Date).AddMinutes(4)
+  $deadline = (Get-Date).AddMinutes(2)
+  $seen = ''
   while (-not $p.HasExited) {
     if ((Get-Date) -gt $deadline) {
+      Write-Host "stuck at: $(if ($dlg) { [Win]::Describe($dlg) } else { 'no window' })"
       Save-Screenshot "$shot-stuck"; $p.Kill(); throw "Installer got stuck ($shot)"
     }
     Start-Sleep -Milliseconds 700
     $dlg = [Win]::Dialog($p.Id)
     if ($dlg -eq [IntPtr]::Zero) { continue }
+    $page = [Win]::Describe($dlg)
+    if ($page -ne $seen) { Write-Host "  page: $page"; $seen = $page }
     $next = [Win]::Control($dlg, $NEXT)
     if ($next -eq [IntPtr]::Zero) { continue }   # copying files
     $folder = [Win]::Control($dlg, $FOLDER)
