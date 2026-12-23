@@ -9,7 +9,7 @@ name: Windows installer
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - 'build/installer.nsh'
       - 'package.json'
