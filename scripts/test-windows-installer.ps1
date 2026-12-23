@@ -70,7 +70,10 @@ public static class Win {
   }
   public static string Text(IntPtr h) { var s = new StringBuilder(1024); SendMessage(h, 0x000D, (IntPtr)1024, s); return s.ToString(); }
   public static void SetText(IntPtr h, string t) { SendMessage(h, 0x000C, IntPtr.Zero, t); }
-  public static void Click(IntPtr h) { PostMessage(h, 0x00F5, IntPtr.Zero, IntPtr.Zero); }
+  // What the dialog receives when a button is pressed. Unlike BM_CLICK this
+  // also works while the installer isn't the active window.
+  public static void Press(IntPtr dlg, int id) { PostMessage(dlg, 0x0111, (IntPtr)id, Control(dlg, id)); }
+  public static void Untick(IntPtr h) { SendMessage(h, 0x00F1, IntPtr.Zero, (string)null); }
 }
 '@
 
@@ -111,12 +114,11 @@ function Install-WithWizard([string] $Dir, [string] $shot) {
       Save-Screenshot "$shot-folder"
     } elseif ($run -ne [IntPtr]::Zero) {
       Save-Screenshot "$shot-finish"
-      [Win]::Click($run)                         # untick "Run LocalPix"
-      Start-Sleep -Milliseconds 300
+      [Win]::Untick($run)                        # "Run LocalPix"
     } else {
       Save-Screenshot "$shot-other"
     }
-    [Win]::Click($next)
+    [Win]::Press($dlg, $NEXT)
   }
   return $offered
 }
