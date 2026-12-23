@@ -52,7 +52,7 @@ Intel Macs and Windows ARM aren't in the default release but can be built from s
 1. Double-click the installer (`LocalPix Setup *.exe`).
 2. **Windows may show** *"Windows protected your PC"* via SmartScreen.
    - Click **More info**, then **Run anyway**.
-3. The installer drops LocalPix into your user folder — no admin password needed.
+3. Pick where to install LocalPix, or keep the suggested spot in your user folder — no admin password needed either way, as long as you can write to the folder. LocalPix always gets a folder of its own, so if you pick one that already has files in it, the app goes in a `LocalPix` subfolder.
 
 > Same story as the macOS warning. SmartScreen flags software that hasn't been signed with a $300+ Windows code-signing certificate. LocalPix is genuine; it just hasn't paid for the sticker.
 
