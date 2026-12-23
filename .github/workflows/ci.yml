@@ -1,4 +1,4 @@
-# Lightweight CI for LocalPix — runs on PRs to main and direct pushes to main.
+# Lightweight CI for LocalPix — runs on PRs to main or dev and pushes to either.
 #
 # Catches the cheap-to-detect class of breakage:
 #   - Missing or out-of-sync dependencies (npm ci verifies the lockfile)
@@ -20,9 +20,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   push:
-    branches: [main]
+    branches: [main, dev]
 
 permissions:
   contents: read
