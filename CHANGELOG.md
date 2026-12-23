@@ -7,6 +7,11 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Checksums.** Each release now includes a `SHA256SUMS.txt` file for
+  verifying the installers.
+
 ### Security
 
 - **Dependencies.** Updated the build-time packages `tar`,

@@ -11,7 +11,9 @@
 #     their native runners (macos-latest → DMG, windows-latest → EXE).
 #     This avoids the cross-build sharp native-deps gotchas we hit when
 #     building Windows from macOS locally.
-#   - A final ubuntu-latest job downloads both artifacts, extracts the
+#   - A small ubuntu-latest job writes SHA256SUMS.txt covering both
+#     installers. It also runs on workflow_dispatch so it can be tested.
+#   - A final ubuntu-latest job downloads the artifacts, extracts the
 #     matching version's section from CHANGELOG.md, and creates a draft
 #     release in the GitHub UI for you to review + publish.
 #
@@ -20,7 +22,7 @@
 #      CHANGELOG.md, commit, push to main.
 #   2. `git tag vx.y.z && git push --tags`
 #   3. ~5 min later: a draft release appears in the Releases page with
-#      the DMG and EXE attached. Review notes, click Publish.
+#      the DMG, EXE and SHA256SUMS.txt attached. Review notes, click Publish.
 
 name: Release
 
@@ -134,12 +136,48 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
+  # Write SHA256SUMS.txt so people can verify their download.
+  # ---------------------------------------------------------------------------
+  checksums:
+    name: Generate checksums
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download installers
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        working-directory: artifacts
+        run: |
+          # GitHub replaces spaces with dots in release asset names, so
+          # "LocalPix Setup x.y.z.exe" downloads as "LocalPix.Setup.x.y.z.exe".
+          # List the downloaded name, or `shasum -c` can't find the file.
+          for f in *\ *; do
+            [ -e "$f" ] || continue
+            mv -- "$f" "${f// /.}"
+          done
+          sha256sum -- *.dmg *.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+
+      - name: Upload SHA256SUMS.txt
+        uses: actions/upload-artifact@v4
+        with:
+          name: checksums
+          path: artifacts/SHA256SUMS.txt
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
   # Combine artifacts into a single draft GitHub Release.
   # Skipped on workflow_dispatch — that path is for testing the build itself.
   # ---------------------------------------------------------------------------
   release:
     name: Create draft release
-    needs: build
+    needs: [build, checksums]
     runs-on: ubuntu-latest
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     steps:
@@ -184,4 +222,5 @@ jobs:
           files: |
             artifacts/*.dmg
             artifacts/*.exe
+            artifacts/SHA256SUMS.txt
           fail_on_unmatched_files: true
