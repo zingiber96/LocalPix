@@ -82,7 +82,7 @@ Theme: complete, granular control over every conversion.
 Animation, RAW input, a choice of languages, and a choice of install folder
 on Windows.
 
-Animation and RAW input are built and waiting for the release:
+Animation, RAW input and languages are built and waiting for the release:
 - 🔨 Animated GIF/WebP/AVIF round-trip
 - 🔨 Per-format animation options (loop, FPS, frame skip)
 - 🔨 Frame extraction (animated → series of stills)
@@ -90,6 +90,8 @@ Animation and RAW input are built and waiting for the release:
 - 🔨 Camera RAW input (DNG, NEF, CR2, CR3, ARW, RAF and more) through
   `flashraw`, a WebAssembly decoder that runs in Node. This was blocked until
   one existed.
+- 🔨 Interface languages: German, Spanish, French, Brazilian Portuguese,
+  Japanese and Simplified Chinese (machine translated)
 
 ### v1.6 — Smart choices
 - 📋 Live quality preview with size estimate
