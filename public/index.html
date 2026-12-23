@@ -360,6 +360,28 @@
       letter-spacing: 0.01em;
     }
 
+    .drop-format {
+      font: inherit;
+      letter-spacing: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      border-radius: 3px;
+      padding: 2px 0;
+      cursor: pointer;
+    }
+    .drop-format:hover,
+    .drop-format:focus-visible {
+      color: var(--accent);
+    }
+
+    /* The button inside is what takes focus; show it on the whole zone. */
+    .drop-title:focus-visible { outline: none; }
+    #drop-zone:has(.drop-title:focus-visible) {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
     .drop-privacy {
       font-size: 11.5px;
       color: var(--text-faint);
@@ -821,6 +843,43 @@
     .help-bubble:focus .help-tip {
       display: block;
     }
+
+    /* What a file type is for, shown on hover or keyboard focus. One element
+       for the whole page, placed by initFormatTip(). */
+    .format-tip {
+      position: fixed;
+      z-index: 30;
+      width: 270px;
+      max-width: calc(100vw - 16px);
+      padding: 10px 12px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .format-tip[hidden] { display: none; }
+    .format-tip-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 4px;
+    }
+    .format-tip-name { font-weight: 600; }
+    .format-tip-ext {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      text-align: right;
+    }
+    .format-tip-note {
+      margin-top: 6px;
+      color: var(--text-muted);
+    }
+    .format-tip-note[hidden] { display: none; }
 
     #output-folder-path {
       flex: 1;
@@ -1612,18 +1671,17 @@
 
   <!-- Drop zone -------------------------------------------------------- -->
   <section class="section">
-    <div id="drop-zone" role="button" tabindex="0" aria-label="Upload images" data-i18n-attrs="aria-label">
+    <div id="drop-zone">
       <svg class="drop-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
         <polyline points="17 8 12 3 7 8"/>
         <line x1="12" y1="3" x2="12" y2="15"/>
       </svg>
-      <div class="drop-title" data-i18n-marked="*Drop images* here, or *click to browse*">
+      <div class="drop-title" id="drop-browse" role="button" tabindex="0" aria-label="Upload images" data-i18n-attrs="aria-label" data-i18n-marked="*Drop images* here, or *click to browse*">
         <em>Drop images</em> here, or <em>click to browse</em>
       </div>
-      <div class="drop-formats">
-        JPEG · PNG · WebP · AVIF · GIF · HEIF/HEIC · TIFF · BMP · SVG · PSD · PDF · JPEG 2000 · EXR · RAW
-      </div>
+      <!-- Filled in from INPUT_FORMATS -->
+      <div class="drop-formats" id="drop-formats" role="toolbar" aria-label="Supported file types" data-i18n-attrs="aria-label"></div>
       <div class="drop-privacy" data-i18n>Everything stays on your machine.</div>
     </div>
     <input type="file" id="file-input" multiple
@@ -1917,8 +1975,8 @@
 
   // ---------------------------------------------------------------------------
   // Options config — drives the rendered options panel for each target format.
-  // To add a future output format: add an ENCODERS entry server-side AND a
-  // matching FORMAT_OPTIONS entry here. No other code change is required.
+  // To add a future output format: add an ENCODERS entry server-side, a
+  // matching FORMAT_OPTIONS entry here and its description in FORMAT_INFO.
   //
   // Field types: slider, checkbox, select, number, checklist, color.
   // showIf/hideIf receive the current opts object and return a boolean.
@@ -2018,6 +2076,49 @@
       ],
     },
   };
+
+  // ---------------------------------------------------------------------------
+  // What each file type is, shown when you hover or tab to its name. Covers
+  // everything LocalPix opens or saves; `ext` is the extensions worth showing.
+  // ---------------------------------------------------------------------------
+  const FORMAT_INFO = {
+    jpeg: { label: 'JPEG', ext: '.jpg .jpeg',
+      about: t('The standard format for photos. It opens almost anywhere and keeps files small by discarding a little detail. No transparency.') },
+    png: { label: 'PNG', ext: '.png',
+      about: t('Keeps every pixel exactly and supports transparency. Good for screenshots, logos and graphics. Photos come out large.') },
+    webp: { label: 'WebP', ext: '.webp',
+      about: t('Made for the web. Usually smaller than JPEG or PNG, with support for transparency and animation. All current browsers open it, but some older apps don’t.') },
+    avif: { label: 'AVIF', ext: '.avif',
+      about: t('A newer web format, often smaller than WebP or JPEG at similar quality. Supports transparency and animation. Slow to save, and older apps can’t open it.') },
+    gif: { label: 'GIF', ext: '.gif',
+      about: t('Best known for short animations. Limited to 256 colors, so photos lose quality. The same animation is usually smaller as WebP or AVIF.') },
+    heif: { label: 'HEIF/HEIC', ext: '.heic .heif',
+      about: t('The format iPhones use for photos. Smaller than JPEG at similar quality, but many apps and websites don’t accept it.') },
+    tiff: { label: 'TIFF', ext: '.tif .tiff',
+      about: t('Used in printing, scanning and publishing. Usually saved without losing quality, so files are large. Most browsers can’t show it.') },
+    bmp: { label: 'BMP', ext: '.bmp',
+      about: t('An old Windows format, usually without any compression, so files are very large. Mostly useful for older software that asks for it.') },
+    jp2: { label: 'JPEG 2000', ext: '.jp2 .j2k .jpx',
+      about: t('Used in archives, medical imaging and maps. Can be saved without losing quality. Most browsers and everyday apps can’t open it.') },
+    jxl: { label: 'JPEG XL', ext: '.jxl',
+      about: t('A newer replacement for JPEG with smaller files and support for transparency. The newest browsers open it, but many apps don’t yet.') },
+    exr: { label: 'OpenEXR', ext: '.exr',
+      about: t('Stores a much wider range of brightness than ordinary images. Used in visual effects and 3D rendering. Files are large, and most everyday apps can’t open it.') },
+    ico: { label: 'ICO', ext: '.ico',
+      about: t('The icon format for Windows apps and website favicons. One file holds the same picture at several small sizes.') },
+    svg: { label: 'SVG', ext: '.svg',
+      about: t('A drawing made of shapes instead of pixels, so it stays sharp at any size. Common for logos and icons. Converting it turns it into pixels.') },
+    psd: { label: 'PSD', ext: '.psd',
+      about: t('A Photoshop document, which can hold many layers. LocalPix converts the picture with all its layers combined.') },
+    pdf: { label: 'PDF', ext: '.pdf',
+      about: t('A document that can hold text, images and many pages. LocalPix turns one page, or every page, into images.') },
+    raw: { label: 'RAW', ext: '.dng .nef .cr3 .arw …',
+      about: t('Unprocessed sensor data straight from a camera. Files are large, and most apps and websites need them converted first.') },
+  };
+
+  // The types listed in the drop zone, in order.
+  const INPUT_FORMATS = ['jpeg', 'png', 'webp', 'avif', 'gif', 'heif', 'tiff', 'bmp',
+    'svg', 'psd', 'pdf', 'jp2', 'exr', 'raw'];
 
   // ---------------------------------------------------------------------------
   // Animation options (v1.5) — shown under any format's own options when an
@@ -2308,7 +2409,7 @@
 
   // --- Drop zone ------------------------------------------------------------
   dropZone.addEventListener('click', () => fileInput.click());
-  dropZone.addEventListener('keydown', (e) => {
+  document.getElementById('drop-browse').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       fileInput.click();
@@ -2325,6 +2426,111 @@
     addFiles([...fileInput.files]);
     fileInput.value = '';
   });
+
+  // The supported types. One Tab stop for the row, arrow keys move along it.
+  // Clicking one opens the file picker, like the rest of the drop zone.
+  (function initDropFormats() {
+    const row = document.getElementById('drop-formats');
+    INPUT_FORMATS.forEach((fmt, i) => {
+      if (i) row.append(' ', el('span', { 'aria-hidden': 'true', text: '·' }), ' ');
+      row.append(el('button', {
+        type: 'button',
+        class: 'drop-format',
+        tabindex: i ? '-1' : '0',
+        dataset: { format: fmt },
+        text: FORMAT_INFO[fmt].label,
+      }));
+    });
+    const buttons = [...row.querySelectorAll('.drop-format')];
+    row.addEventListener('keydown', (e) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      const from = buttons.indexOf(e.target);
+      if (!step || from === -1) return;
+      e.preventDefault();
+      const next = buttons[(from + step + buttons.length) % buttons.length];
+      e.target.tabIndex = -1;
+      next.tabIndex = 0;
+      next.focus();
+    });
+  })();
+
+  // --- File type descriptions -----------------------------------------------
+  // Works for any format button on the page, including ones added later in a
+  // file's own settings. Opens after a short pause on hover, at once on
+  // keyboard focus, and closes on Escape or a click.
+  (function initFormatTip() {
+    const BUTTONS = '.format-btn, .drop-format';
+    const OPEN_DELAY = 350;
+    const CLOSE_DELAY = 150; // long enough to move the pointer onto the tip
+    const GAP = 8;
+
+    const name = el('span', { class: 'format-tip-name' });
+    const ext = el('span', { class: 'format-tip-ext' });
+    const about = el('div');
+    const note = el('div', { class: 'format-tip-note',
+      text: t('LocalPix can open this type but not save it.') });
+    const tip = el('div', { class: 'format-tip', id: 'format-tip', role: 'tooltip', hidden: true },
+      el('div', { class: 'format-tip-head' }, name, ext), about, note);
+    document.body.appendChild(tip);
+
+    let anchor = null;
+    let timer = 0;
+
+    function show(btn) {
+      clearTimeout(timer);
+      if (!btn.isConnected) return;
+      hide();
+      const info = FORMAT_INFO[btn.dataset.format];
+      anchor = btn;
+      setText(name, info.label);
+      setText(ext, info.ext);
+      setText(about, info.about);
+      note.hidden = btn.dataset.format in FORMAT_OPTIONS;
+      tip.hidden = false;
+      btn.setAttribute('aria-describedby', tip.id);
+      place();
+    }
+
+    // Clear of the whole group, so it never covers the neighbouring types.
+    function place() {
+      if (!anchor) return;
+      const group = anchor.parentElement.getBoundingClientRect();
+      const at = anchor.getBoundingClientRect();
+      if (!at.width || at.bottom < 0 || at.top > window.innerHeight) { hide(); return; }
+      const { width, height } = tip.getBoundingClientRect();
+      const above = group.top - GAP - height;
+      const left = at.left + at.width / 2 - width / 2;
+      tip.style.top = `${above >= GAP ? above : group.bottom + GAP}px`;
+      tip.style.left = `${Math.max(GAP, Math.min(left, document.documentElement.clientWidth - width - GAP))}px`;
+    }
+
+    function hide() {
+      clearTimeout(timer);
+      if (anchor) anchor.removeAttribute('aria-describedby');
+      anchor = null;
+      tip.hidden = true;
+    }
+
+    document.addEventListener('mouseover', (e) => {
+      const btn = e.target.closest(BUTTONS);
+      if (btn === anchor && anchor) { clearTimeout(timer); return; }
+      if (tip.contains(e.target)) { clearTimeout(timer); return; }
+      clearTimeout(timer);
+      if (btn) timer = setTimeout(show, tip.hidden ? OPEN_DELAY : 0, btn);
+      else if (anchor) timer = setTimeout(hide, CLOSE_DELAY);
+    });
+    document.documentElement.addEventListener('mouseleave', hide);
+    document.addEventListener('focusin', (e) => {
+      if (e.target.matches(BUTTONS) && e.target.matches(':focus-visible')) show(e.target);
+      else hide();
+    });
+    document.addEventListener('focusout', hide);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+    document.addEventListener('pointerdown', hide);
+    document.addEventListener('dragenter', hide);
+    document.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+  })();
 
   // Track which actions are currently bound to the primary + alt slots.
   // Replaced wholesale by refreshConvertBatchButton() on every refresh().

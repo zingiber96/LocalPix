@@ -60,7 +60,7 @@ Intel Macs and Windows ARM aren't in the default release but can be built from s
 ## How to use it
 
 1. **Drag images** into the drop zone, or click to browse.
-2. **Pick an output format** from the row of buttons (alphabetical: AVIF, BMP, GIF, ICO, JPEG, JPEG XL, PNG, TIFF, WebP).
+2. **Pick an output format** from the row of buttons (alphabetical: AVIF, BMP, GIF, ICO, JPEG, JPEG XL, PNG, TIFF, WebP). Hover over any file type to see what it is good for.
 3. **Tweak quality, effort, or other options** if you want — defaults are sensible for everyday use.
 4. **Click Convert** on a file row or **Convert All** for a batch.
 
