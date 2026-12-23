@@ -5,12 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LocalPix</title>
   <script>
+    // Choices remembered between visits. A browser keeps them in localStorage.
+    // The desktop app keeps them in config.json, because its page has a new
+    // port, and so an empty localStorage, every launch.
+    const savedSettings = {
+      desktop: window.localpix && window.localpix.saveSetting ? window.localpix : null,
+      get(name) {
+        if (this.desktop) return this.desktop.settings[name] ?? null;
+        try { return localStorage.getItem(`localpix-${name}`); } catch (e) { return null; /* private mode etc. */ }
+      },
+      set(name, value) {
+        if (this.desktop) { this.desktop.saveSetting(name, value).catch(() => {}); return; }
+        try { localStorage.setItem(`localpix-${name}`, value); } catch (e) { /* private mode etc. */ }
+      },
+      forget(name) {
+        if (this.desktop) { this.desktop.saveSetting(name, null).catch(() => {}); return; }
+        try { localStorage.removeItem(`localpix-${name}`); } catch (e) { /* private mode etc. */ }
+      },
+    };
+
     // Apply persisted theme as early as possible to avoid a light-to-dark flash.
     (function () {
-      try {
-        var t = localStorage.getItem('localpix-theme');
-        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
-      } catch (e) { /* private mode etc. */ }
+      const theme = savedSettings.get('theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
     })();
   </script>
   <style>
@@ -142,6 +159,33 @@
       border-color: var(--border);
     }
     .theme-toggle svg { width: 15px; height: 15px; }
+
+    /* Language picker: a globe plus the language's own name, so it can be
+       found by someone who can't read the current language. */
+    .language-picker {
+      position: relative;
+      display: flex;
+      align-items: center;
+      margin-left: 8px;
+      color: var(--text-muted);
+    }
+    .language-picker svg {
+      position: absolute;
+      left: 8px;
+      width: 13px;
+      height: 13px;
+      pointer-events: none;
+    }
+    .language-picker select {
+      width: auto;
+      field-sizing: content; /* as wide as the chosen name, not the longest */
+      padding: 4px 8px 4px 26px;
+      font-size: 11.5px;
+    }
+
+    /* Hold the first paint until the translation is in (a few ms). */
+    .i18n-loading body { visibility: hidden; }
+
     .theme-toggle .sun  { display: none; }
     .theme-toggle .moon { display: block; }
     /* Show the OPPOSITE icon — the toggle previews what you'll switch to */
@@ -314,6 +358,28 @@
       color: var(--text-muted);
       margin-top: 6px;
       letter-spacing: 0.01em;
+    }
+
+    .drop-format {
+      font: inherit;
+      letter-spacing: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      border-radius: 3px;
+      padding: 2px 0;
+      cursor: pointer;
+    }
+    .drop-format:hover,
+    .drop-format:focus-visible {
+      color: var(--accent);
+    }
+
+    /* The button inside is what takes focus; show it on the whole zone. */
+    .drop-title:focus-visible { outline: none; }
+    #drop-zone:has(.drop-title:focus-visible) {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
 
     .drop-privacy {
@@ -778,6 +844,43 @@
       display: block;
     }
 
+    /* What a file type is for, shown on hover or keyboard focus. One element
+       for the whole page, placed by initFormatTip(). */
+    .format-tip {
+      position: fixed;
+      z-index: 30;
+      width: 270px;
+      max-width: calc(100vw - 16px);
+      padding: 10px 12px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .format-tip[hidden] { display: none; }
+    .format-tip-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 4px;
+    }
+    .format-tip-name { font-weight: 600; }
+    .format-tip-ext {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      text-align: right;
+    }
+    .format-tip-note {
+      margin-top: 6px;
+      color: var(--text-muted);
+    }
+    .format-tip-note[hidden] { display: none; }
+
     #output-folder-path {
       flex: 1;
       min-width: 200px;
@@ -1163,6 +1266,7 @@
     }
     .footer-link:hover { color: var(--text); }
     .footer-link:disabled { cursor: default; opacity: 0.6; text-decoration: none; }
+    #translation-note { margin-top: 6px; }
     #update-check-result a {
       color: var(--accent);
       font-weight: 600;
@@ -1545,8 +1649,15 @@
     </div>
     <div class="privacy-note">
       <span class="privacy-dot" aria-hidden="true"></span>
-      Processed locally · nothing uploaded
-      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle dark mode" title="Toggle dark mode (alt-click to follow system)" style="margin-left:8px;">
+      <span data-i18n>Processed locally · nothing uploaded</span>
+      <div class="language-picker">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="8" cy="8" r="6"/>
+          <path d="M2 8h12M8 2c2 2 2.6 4 2.6 6S10 12 8 14c-2-2-2.6-4-2.6-6S6 4 8 2z"/>
+        </svg>
+        <select id="language-select" aria-label="Language" data-i18n-attrs="aria-label"></select>
+      </div>
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle dark mode" title="Toggle dark mode (alt-click to follow system)" data-i18n-attrs="aria-label title">
         <svg class="sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="8" cy="8" r="3"/>
           <path d="M8 1.5v1.5M8 13v1.5M14.5 8H13M3 8H1.5M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1M12.6 12.6l-1.1-1.1M4.5 4.5L3.4 3.4"/>
@@ -1560,21 +1671,18 @@
 
   <!-- Drop zone -------------------------------------------------------- -->
   <section class="section">
-    <div id="drop-zone" role="button" tabindex="0" aria-label="Upload images">
+    <div id="drop-zone">
       <svg class="drop-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
         <polyline points="17 8 12 3 7 8"/>
         <line x1="12" y1="3" x2="12" y2="15"/>
       </svg>
-      <div class="drop-title">
+      <div class="drop-title" id="drop-browse" role="button" tabindex="0" aria-label="Upload images" data-i18n-attrs="aria-label" data-i18n-marked="*Drop images* here, or *click to browse*">
         <em>Drop images</em> here, or <em>click to browse</em>
       </div>
-      <div class="drop-formats">
-        JPEG · PNG · WebP · AVIF · GIF · HEIF/HEIC · TIFF · BMP · SVG · PSD · PDF · JPEG 2000 · EXR · RAW
-      </div>
-      <div class="drop-privacy">
-        Everything stays on your machine.
-      </div>
+      <!-- Filled in from INPUT_FORMATS -->
+      <div class="drop-formats" id="drop-formats" role="toolbar" aria-label="Supported file types" data-i18n-attrs="aria-label"></div>
+      <div class="drop-privacy" data-i18n>Everything stays on your machine.</div>
     </div>
     <input type="file" id="file-input" multiple
       accept=".jpg,.jpeg,.png,.webp,.avif,.gif,.heic,.heif,.heics,.heifs,.tif,.tiff,.bmp,.svg,.psd,.pdf,.jxl,.jp2,.j2k,.jpf,.jpx,.exr,.dng,.cr2,.cr3,.crw,.nef,.nrw,.arw,.sr2,.srf,.raf,.rw2,.rwl,.orf,.pef,.srw,.3fr,.fff,.iiq,.mos,.mrw,.dcr,.kdc,.erf,.mef,application/pdf,image/*" />
@@ -1584,10 +1692,10 @@
          Default 250 MB; rightmost stop = "No limit". Enforced on file add
          (before any upload) and again server-side via ?maxBytes=. -->
     <div class="output-row" style="margin-top:12px;">
-      <span class="output-label">Max file size</span>
-      <button type="button" class="help-bubble" aria-label="Why limit file size?">?<span class="help-tip" role="tooltip">Files are held in memory while they convert, so one very large file can slow down or freeze the app on machines with less RAM. Anything over the cap is skipped at drop time. Raise the cap — up to 2&nbsp;GB, or no limit — if you work with bigger files.</span></button>
+      <span class="output-label" data-i18n>Max file size</span>
+      <button type="button" class="help-bubble" aria-label="Why limit file size?" data-i18n-attrs="aria-label">?<span class="help-tip" role="tooltip" data-i18n>Files are held in memory while they convert, so one very large file can slow down or freeze the app on machines with less RAM. Anything over the cap is skipped at drop time. Raise the cap — up to 2&nbsp;GB, or no limit — if you work with bigger files.</span></button>
       <input type="range" id="max-file-size" min="0" max="8" step="1" value="4"
-        style="flex:1; max-width:220px;" aria-label="Maximum file size"
+        style="flex:1; max-width:220px;" aria-label="Maximum file size" data-i18n-attrs="aria-label"
         aria-describedby="max-file-size-value" />
       <span class="slider-value" id="max-file-size-value" style="min-width:4.5rem;">250 MB</span>
     </div>
@@ -1596,19 +1704,19 @@
   <!-- Format + Options ------------------------------------------------- -->
   <section class="section">
     <div class="section-header-row">
-      <div class="section-label">Convert to</div>
+      <div class="section-label" data-i18n>Convert to</div>
       <div class="preset-bar">
-        <select id="preset-select" aria-label="Settings presets" style="width:auto; min-width:130px;">
-          <option value="">Presets…</option>
+        <select id="preset-select" aria-label="Settings presets" data-i18n-attrs="aria-label" style="width:auto; min-width:130px;">
+          <option value="" data-i18n>Presets…</option>
         </select>
-        <button type="button" class="btn btn-ghost btn-sm" id="preset-save">Save…</button>
-        <button type="button" class="btn btn-ghost btn-sm" id="preset-delete" hidden>Delete</button>
-        <button type="button" class="btn btn-ghost btn-sm" id="apply-to-all-btn" hidden>Apply to all</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="preset-save" data-i18n>Save…</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="preset-delete" data-i18n hidden>Delete</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="apply-to-all-btn" data-i18n hidden>Apply to all</button>
       </div>
     </div>
 
     <div class="format-bar">
-      <div class="format-buttons" id="format-buttons" role="radiogroup" aria-label="Output format">
+      <div class="format-buttons" id="format-buttons" role="radiogroup" aria-label="Output format" data-i18n-attrs="aria-label">
         <button type="button" class="format-btn" data-format="avif" role="radio">AVIF</button>
         <button type="button" class="format-btn" data-format="bmp"  role="radio">BMP</button>
         <button type="button" class="format-btn" data-format="gif"  role="radio">GIF</button>
@@ -1639,16 +1747,14 @@
       <option value="webp" selected>WebP</option>
     </select>
 
-    <div class="format-description" id="format-description">
-      Modern web format · good compression, wide support
-    </div>
+    <div class="format-description" id="format-description"></div>
 
     <div id="options-panel"></div>
 
     <!-- SVG-specific control: shown only when an SVG file is in the list -->
     <div id="svg-density-group" style="display:none; margin-top:14px;">
       <div class="control-group" style="max-width:280px;">
-        <label class="field-label" for="svg-density">SVG input resolution</label>
+        <label class="field-label" for="svg-density" data-i18n>SVG input resolution</label>
         <select id="svg-density">
           <option value="96">1× (96 dpi)</option>
           <option value="192" selected>2× (192 dpi)</option>
@@ -1660,11 +1766,11 @@
     <!-- PDF-specific control: shown only when a PDF file is in the list -->
     <div id="pdf-page-group" style="display:none; margin-top:14px;">
       <div class="control-group" style="max-width:280px;">
-        <label class="field-label" for="pdf-page">PDF page to convert<span id="pdf-page-count"></span></label>
+        <label class="field-label" for="pdf-page"><span data-i18n>PDF page to convert</span><span id="pdf-page-count"></span></label>
         <input type="number" id="pdf-page" min="1" value="1" />
         <div class="checkbox-row no-pad" style="margin-top:8px;">
           <input type="checkbox" id="pdf-all-pages" />
-          <label for="pdf-all-pages">Convert all pages</label>
+          <label for="pdf-all-pages" data-i18n>Convert all pages</label>
         </div>
       </div>
     </div>
@@ -1676,15 +1782,15 @@
        output's colors don't shift. Defaults match LocalPix's pre-v1.1 behavior
        (sharp strips by default), so the WebP byte-identical guarantee holds. -->
   <section class="section">
-    <div class="section-label">Privacy</div>
+    <div class="section-label" data-i18n>Privacy</div>
     <div style="display:flex; flex-wrap:wrap; gap:18px 24px;">
       <div class="checkbox-row no-pad">
         <input type="checkbox" id="strip-metadata" checked />
-        <label for="strip-metadata">Strip metadata (EXIF, GPS, camera info)</label>
+        <label for="strip-metadata" data-i18n>Strip metadata (EXIF, GPS, camera info)</label>
       </div>
       <div class="checkbox-row no-pad">
         <input type="checkbox" id="preserve-color-profile" />
-        <label for="preserve-color-profile">Preserve color profile</label>
+        <label for="preserve-color-profile" data-i18n>Preserve color profile</label>
       </div>
     </div>
   </section>
@@ -1700,10 +1806,10 @@
         <svg class="transforms-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="3 4.5 6 7.5 9 4.5"/>
         </svg>
-        <span class="section-label transforms-label">Transforms</span>
-        <span class="transforms-badge" id="transforms-badge" hidden>0 active</span>
+        <span class="section-label transforms-label" data-i18n>Transforms</span>
+        <span class="transforms-badge" id="transforms-badge" hidden></span>
       </button>
-      <button class="btn btn-ghost btn-sm" id="transforms-reset" type="button" hidden>Reset</button>
+      <button class="btn btn-ghost btn-sm" id="transforms-reset" type="button" data-i18n hidden>Reset</button>
     </div>
 
     <!-- Body is built by buildTransformsPanel() against the global
@@ -1715,26 +1821,26 @@
   <!-- Output folder ---------------------------------------------------- -->
   <section class="section">
     <div class="output-row" id="output-folder-row">
-      <span class="output-label">Output folder</span>
+      <span class="output-label" data-i18n>Output folder</span>
       <code id="output-folder-path" title="">…</code>
-      <button class="btn btn-secondary btn-sm" id="open-folder-btn" style="display:none;">Open folder</button>
-      <button class="btn btn-secondary btn-sm" id="change-folder-btn" style="display:none;">Change…</button>
+      <button class="btn btn-secondary btn-sm" id="open-folder-btn" style="display:none;" data-i18n>Open folder</button>
+      <button class="btn btn-secondary btn-sm" id="change-folder-btn" style="display:none;" data-i18n>Change…</button>
     </div>
     <div class="output-row" style="margin-top:10px;">
-      <span class="output-label">Filename</span>
+      <span class="output-label" data-i18n>Filename</span>
       <input type="text" id="filename-template" placeholder="{name}" spellcheck="false"
         style="flex:1; min-width:200px; font-family:var(--font-mono); font-size:11.5px;"
         aria-describedby="filename-template-hint" />
     </div>
     <div id="filename-template-hint" style="font-size:11px; color:var(--text-faint); margin-top:6px;">
-      Click to insert:
+      <span data-i18n>Click to insert:</span>
       <button type="button" class="token-chip" data-token="{name}">{name}</button>
       <button type="button" class="token-chip" data-token="{format}">{format}</button>
       <button type="button" class="token-chip" data-token="{width}">{width}</button>
       <button type="button" class="token-chip" data-token="{height}">{height}</button>
       <button type="button" class="token-chip" data-token="{date}">{date}</button>
       <button type="button" class="token-chip" data-token="{n}">{n}</button>
-      — leave empty for the original name
+      <span data-i18n>— leave empty for the original name</span>
     </div>
   </section>
 
@@ -1743,7 +1849,7 @@
     <div class="batch-bar" id="batch-bar" style="display:none;">
       <span class="count" id="file-count"></span>
       <div class="batch-actions">
-        <button class="btn btn-ghost btn-sm" id="clear-btn">Clear all</button>
+        <button class="btn btn-ghost btn-sm" id="clear-btn" data-i18n>Clear all</button>
         <!-- Split convert button: primary action label adapts to file state
              (Convert N new / Reconvert N files / etc). When both a "convert
              new" and "reconvert all" action are useful, the toggle ⌄ exposes
@@ -1753,9 +1859,9 @@
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;">
               <polyline points="3 8 7 12 13 4"/>
             </svg>
-            <span id="convert-primary-label">Convert</span>
+            <span id="convert-primary-label"></span>
           </button>
-          <button class="btn btn-primary btn-sm btn-split-toggle" id="convert-toggle-btn" aria-label="More convert options" aria-haspopup="menu" aria-expanded="false" style="display:none;">
+          <button class="btn btn-primary btn-sm btn-split-toggle" id="convert-toggle-btn" aria-label="More convert options" data-i18n-attrs="aria-label" aria-haspopup="menu" aria-expanded="false" style="display:none;">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:10px;height:10px;">
               <polyline points="4 6 8 10 12 6"/>
             </svg>
@@ -1767,24 +1873,110 @@
       </div>
     </div>
 
-    <div id="empty-state">No files yet — drop some images above to get started.</div>
+    <div id="empty-state" data-i18n>No files yet — drop some images above to get started.</div>
     <div id="file-list"></div>
   </section>
 
   <footer class="app-footer">
-    LocalPix · <span id="footer-version">v1.4.3</span> · offline image converter ·
-    <button class="footer-link" id="update-check-btn" type="button">Check for updates</button><span id="update-check-result" aria-live="polite"></span>
+    LocalPix · <span id="footer-version">v1.4.3</span> · <span data-i18n>offline image converter</span> ·
+    <button class="footer-link" id="update-check-btn" type="button" data-i18n>Check for updates</button><span id="update-check-result" aria-live="polite"></span>
+    <!-- Only shown in languages no native speaker has checked (see i18n.js). -->
+    <div id="translation-note" hidden>
+      <span data-i18n>Machine translation · may contain mistakes</span> ·
+      <a class="footer-link" id="translation-report" target="_blank" rel="noopener noreferrer" data-i18n>Report a mistake</a>
+    </div>
   </footer>
 
 </div>
 
 <!-- Animation header parsing and frame timing; the server uses the same file. -->
 <script src="animation-core.js"></script>
+<!-- Languages; the desktop app's menus use the same file. -->
+<script src="i18n.js"></script>
 <script>
   // ---------------------------------------------------------------------------
+  // Languages. Wrap any text people will read in t(), or in tn() if it counts
+  // something, and add it to the files in i18n/. In the HTML above, mark it with
+  // data-i18n (the element's text) or data-i18n-attrs (a list of attributes).
+  // `npm test` lists whatever is missing.
+  //
+  // t() returns a Message rather than a string. It turns into text in the
+  // current language whenever it is used as one, and when el() or setText()
+  // puts it on the page, that spot is remembered, so switching language
+  // updates everything in place without losing the file list.
+  // ---------------------------------------------------------------------------
+  class Message {
+    constructor(render) { this.toString = render; }
+  }
+  let language = 'en';
+  let dictionary = {};
+
+  const t = (text, params) =>
+    new Message(() => LocalPixI18n.translate(language, dictionary, text, params));
+  const tn = (one, many, n, params) =>
+    new Message(() => LocalPixI18n.translateCount(language, dictionary, one, many, n, params));
+  // Glue messages and plain strings together.
+  const joined = (parts, separator = '') => new Message(() => parts.map(String).join(separator));
+
+  // element → { text | marked | attribute name: Message }
+  const boundMessages = new WeakMap();
+
+  function renderMessage(node, slot, message) {
+    if (slot === 'text') node.textContent = String(message);
+    else if (slot === 'marked') {
+      // "*Drop images* here" → <em>Drop images</em> here
+      node.replaceChildren(...String(message).split('*').map((part, i) =>
+        (i % 2 ? el('em', { text: part }) : document.createTextNode(part))));
+    } else node.setAttribute(slot, String(message));
+  }
+  function bindMessage(node, slot, value) {
+    const bound = boundMessages.get(node) || {};
+    if (value instanceof Message) {
+      bound[slot] = value;
+      boundMessages.set(node, bound);
+      node.toggleAttribute('data-i18n-bound', true);
+    } else {
+      delete bound[slot];
+    }
+    renderMessage(node, slot, value);
+  }
+  const setText = (node, value) => bindMessage(node, 'text', value);
+
+  // Errors come from the server in English. Recognise the ones a person can
+  // do something about; anything else (a decoder's own words) stays as it is.
+  const SERVER_MESSAGES = [
+    'Conversion failed: {error}',
+    'Conversion failed',
+    'Unsupported file type: {type}',
+    'File exceeds the max file size limit.',
+    'Too many conversion requests. Please slow down.',
+    'This file is not a camera RAW file that LocalPix can read.',
+    'This camera’s RAW compression is not supported yet.',
+    'This camera is not supported yet.',
+    'This RAW file is damaged or incomplete.',
+    'This RAW file is too large to decode.',
+    'There is not enough memory to decode this RAW file.',
+    'Animation frames are too large to process',
+    '{count} frames at {size} is too much to rebuild at once. Try a smaller size, a lower frame rate or fewer frames.',
+  ].map((text) => ({
+    text,
+    pattern: new RegExp('^' + text.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\w+)\}/g, '(?<$1>.+)') + '$', 's'),
+  }));
+  function serverMessage(raw) {
+    for (const { text, pattern } of SERVER_MESSAGES) {
+      const match = pattern.exec(raw);
+      if (!match) continue;
+      const params = { ...match.groups };
+      if (params.error) params.error = serverMessage(params.error);
+      return t(text, params);
+    }
+    return raw;
+  }
+
+  // ---------------------------------------------------------------------------
   // Options config — drives the rendered options panel for each target format.
-  // To add a future output format: add an ENCODERS entry server-side AND a
-  // matching FORMAT_OPTIONS entry here. No other code change is required.
+  // To add a future output format: add an ENCODERS entry server-side, a
+  // matching FORMAT_OPTIONS entry here and its description in FORMAT_INFO.
   //
   // Field types: slider, checkbox, select, number, checklist, color.
   // showIf/hideIf receive the current opts object and return a boolean.
@@ -1792,98 +1984,141 @@
   const FORMAT_OPTIONS = {
     jpeg: {
       label: 'JPEG',
-      description: 'Universal compatibility · best for photos · no transparency',
+      description: t('Universal compatibility · best for photos · no transparency'),
       fields: [
-        { key: 'quality', type: 'slider', min: 1, max: 100, def: 80, label: 'Quality' },
-        { key: 'progressive', type: 'checkbox', def: false, label: 'Progressive encoding' },
+        { key: 'quality', type: 'slider', min: 1, max: 100, def: 80, label: t('Quality') },
+        { key: 'progressive', type: 'checkbox', def: false, label: t('Progressive encoding') },
       ],
     },
     png: {
       label: 'PNG',
-      description: 'Lossless · supports transparency · best for graphics & UI',
+      description: t('Lossless · supports transparency · best for graphics & UI'),
       fields: [
         { key: 'compressionLevel', type: 'slider', min: 0, max: 9, def: 6,
-          label: 'Compression effort (lossless)' },
-        { key: 'palette', type: 'checkbox', def: false, label: 'Reduce to 256-color palette' },
+          label: t('Compression effort (lossless)') },
+        { key: 'palette', type: 'checkbox', def: false, label: t('Reduce to 256-color palette') },
       ],
     },
     webp: {
       label: 'WebP',
-      description: 'Modern web format · good compression, wide support',
+      description: t('Modern web format · good compression, wide support'),
       fields: [
-        { key: 'quality', type: 'slider', min: 1, max: 100, def: 80, label: 'Quality',
+        { key: 'quality', type: 'slider', min: 1, max: 100, def: 80, label: t('Quality'),
           hideIf: (o) => o.lossless },
-        { key: 'effort', type: 'slider', min: 0, max: 6, def: 4, label: 'Effort' },
-        { key: 'lossless', type: 'checkbox', def: false, label: 'Lossless' },
+        { key: 'effort', type: 'slider', min: 0, max: 6, def: 4, label: t('Effort') },
+        { key: 'lossless', type: 'checkbox', def: false, label: t('Lossless') },
       ],
     },
     avif: {
       label: 'AVIF',
-      description: 'Smallest files of any format · slow encode · newer browsers only',
+      description: t('Smallest files of any format · slow encode · newer browsers only'),
       fields: [
-        { key: 'quality', type: 'slider', min: 1, max: 100, def: 50, label: 'Quality' },
-        { key: 'effort', type: 'slider', min: 0, max: 9, def: 4, label: 'Effort' },
+        { key: 'quality', type: 'slider', min: 1, max: 100, def: 50, label: t('Quality') },
+        { key: 'effort', type: 'slider', min: 0, max: 9, def: 4, label: t('Effort') },
       ],
     },
     jxl: {
       label: 'JPEG XL',
-      description: 'Modern · royalty-free · supports lossless + alpha · slow encode at high effort',
+      description: t('Modern · royalty-free · supports lossless + alpha · slow encode at high effort'),
       fields: [
-        { key: 'quality', type: 'slider', min: 1, max: 100, def: 80, label: 'Quality' },
-        { key: 'effort', type: 'slider', min: 1, max: 9, def: 7, label: 'Effort (lower = faster)' },
+        { key: 'quality', type: 'slider', min: 1, max: 100, def: 80, label: t('Quality') },
+        { key: 'effort', type: 'slider', min: 1, max: 9, def: 7, label: t('Effort (lower = faster)') },
       ],
     },
     gif: {
       label: 'GIF',
-      description: 'Animated or static · 256 colors max · large file sizes',
-      hint: 'GIF supports up to 256 colors. Photos may look posterized.',
+      description: t('Animated or static · 256 colors max · large file sizes'),
+      hint: t('GIF supports up to 256 colors. Photos may look posterized.'),
       fields: [
-        { key: 'colors', type: 'slider', min: 2, max: 256, def: 256, label: 'Colors' },
+        { key: 'colors', type: 'slider', min: 2, max: 256, def: 256, label: t('Colors') },
       ],
     },
     tiff: {
       label: 'TIFF',
-      description: 'Archival · print workflows · multi-page documents',
+      description: t('Archival · print workflows · multi-page documents'),
       fields: [
-        { key: 'compression', type: 'select', def: 'lzw', label: 'Compression',
+        { key: 'compression', type: 'select', def: 'lzw', label: t('Compression'),
           opts: [
             { value: 'lzw', label: 'LZW' },
             { value: 'deflate', label: 'Deflate' },
             { value: 'jpeg', label: 'JPEG' },
-            { value: 'none', label: 'None' },
+            { value: 'none', label: t('None') },
           ] },
-        { key: 'quality', type: 'slider', min: 1, max: 100, def: 80, label: 'Quality',
+        { key: 'quality', type: 'slider', min: 1, max: 100, def: 80, label: t('Quality'),
           showIf: (o) => o.compression === 'jpeg' },
       ],
     },
     bmp: {
       label: 'BMP',
-      description: 'Uncompressed bitmap · expect large file sizes',
-      hint: 'BMP is uncompressed; expect large file sizes.',
+      description: t('Uncompressed bitmap · expect large file sizes'),
+      hint: t('BMP is uncompressed; expect large file sizes.'),
       fields: [],
     },
     jp2: {
       label: 'JPEG 2000',
-      description: 'Archival · medical/GIS imaging · wavelet compression',
+      description: t('Archival · medical/GIS imaging · wavelet compression'),
       fields: [
-        { key: 'quality', type: 'slider', min: 1, max: 100, def: 80, label: 'Quality (100 = lossless)' },
+        { key: 'quality', type: 'slider', min: 1, max: 100, def: 80, label: t('Quality (100 = lossless)') },
       ],
     },
     exr: {
       label: 'OpenEXR',
-      description: 'HDR interchange · VFX/render pipelines · large files',
-      hint: 'EXR stores high-dynamic-range data; files are large by design.',
+      description: t('HDR interchange · VFX/render pipelines · large files'),
+      hint: t('EXR stores high-dynamic-range data; files are large by design.'),
       fields: [],
     },
     ico: {
       label: 'ICO',
-      description: 'Windows icon bundle · multi-resolution',
+      description: t('Windows icon bundle · multi-resolution'),
       fields: [
-        { key: 'sizes', type: 'checklist', def: [16, 32, 48], label: 'Sizes (px square)',
+        { key: 'sizes', type: 'checklist', def: [16, 32, 48], label: t('Sizes (px square)'),
           opts: [16, 32, 48, 64, 128, 256].map((n) => ({ value: n, label: `${n}` })) },
       ],
     },
   };
+
+  // ---------------------------------------------------------------------------
+  // What each file type is, shown when you hover or tab to its name. Covers
+  // everything LocalPix opens or saves; `ext` is the extensions worth showing.
+  // ---------------------------------------------------------------------------
+  const FORMAT_INFO = {
+    jpeg: { label: 'JPEG', ext: '.jpg .jpeg',
+      about: t('The standard format for photos. It opens almost anywhere and keeps files small by discarding a little detail. No transparency.') },
+    png: { label: 'PNG', ext: '.png',
+      about: t('Keeps every pixel exactly and supports transparency. Good for screenshots, logos and graphics. Photos come out large.') },
+    webp: { label: 'WebP', ext: '.webp',
+      about: t('Made for the web. Usually smaller than JPEG or PNG, with support for transparency and animation. All current browsers open it, but some older apps don’t.') },
+    avif: { label: 'AVIF', ext: '.avif',
+      about: t('A newer web format, often smaller than WebP or JPEG at similar quality. Supports transparency and animation. Slow to save, and older apps can’t open it.') },
+    gif: { label: 'GIF', ext: '.gif',
+      about: t('Best known for short animations. Limited to 256 colors, so photos lose quality. The same animation is usually smaller as WebP or AVIF.') },
+    heif: { label: 'HEIF/HEIC', ext: '.heic .heif',
+      about: t('The format iPhones use for photos. Smaller than JPEG at similar quality, but many apps and websites don’t accept it.') },
+    tiff: { label: 'TIFF', ext: '.tif .tiff',
+      about: t('Used in printing, scanning and publishing. Usually saved without losing quality, so files are large. Most browsers can’t show it.') },
+    bmp: { label: 'BMP', ext: '.bmp',
+      about: t('An old Windows format, usually without any compression, so files are very large. Mostly useful for older software that asks for it.') },
+    jp2: { label: 'JPEG 2000', ext: '.jp2 .j2k .jpx',
+      about: t('Used in archives, medical imaging and maps. Can be saved without losing quality. Most browsers and everyday apps can’t open it.') },
+    jxl: { label: 'JPEG XL', ext: '.jxl',
+      about: t('A newer replacement for JPEG with smaller files and support for transparency. The newest browsers open it, but many apps don’t yet.') },
+    exr: { label: 'OpenEXR', ext: '.exr',
+      about: t('Stores a much wider range of brightness than ordinary images. Used in visual effects and 3D rendering. Files are large, and most everyday apps can’t open it.') },
+    ico: { label: 'ICO', ext: '.ico',
+      about: t('The icon format for Windows apps and website favicons. One file holds the same picture at several small sizes.') },
+    svg: { label: 'SVG', ext: '.svg',
+      about: t('A drawing made of shapes instead of pixels, so it stays sharp at any size. Common for logos and icons. Converting it turns it into pixels.') },
+    psd: { label: 'PSD', ext: '.psd',
+      about: t('A Photoshop document, which can hold many layers. LocalPix converts the picture with all its layers combined.') },
+    pdf: { label: 'PDF', ext: '.pdf',
+      about: t('A document that can hold text, images and many pages. LocalPix turns one page, or every page, into images.') },
+    raw: { label: 'RAW', ext: '.dng .nef .cr3 .arw …',
+      about: t('Unprocessed sensor data straight from a camera. Files are large, and most apps and websites need them converted first.') },
+  };
+
+  // The types listed in the drop zone, in order.
+  const INPUT_FORMATS = ['jpeg', 'png', 'webp', 'avif', 'gif', 'heif', 'tiff', 'bmp',
+    'svg', 'psd', 'pdf', 'jp2', 'exr', 'raw'];
 
   // ---------------------------------------------------------------------------
   // Animation options (v1.5) — shown under any format's own options when an
@@ -1906,31 +2141,31 @@
   function animationFields(format) {
     const notFirst = (a) => a.mode !== 'first';
     return [
-      { key: 'mode', type: 'select', label: 'Animated files',
+      { key: 'mode', type: 'select', label: t('Animated files'),
         opts: [
-          ...(canHoldAnimation(format) ? [{ value: 'keep', label: 'Keep the animation' }] : []),
-          { value: 'first', label: 'First frame only' },
-          { value: 'frames', label: 'Save frames as separate files' },
+          ...(canHoldAnimation(format) ? [{ value: 'keep', label: t('Keep the animation') }] : []),
+          { value: 'first', label: t('First frame only') },
+          { value: 'frames', label: t('Save frames as separate files') },
         ] },
-      { key: 'fps', type: 'select', label: 'Max frame rate', showIf: notFirst,
+      { key: 'fps', type: 'select', label: t('Max frame rate'), showIf: notFirst,
         opts: [
-          { value: '0', label: 'Same as source' },
-          ...[30, 25, 20, 15, 12, 10, 8, 5, 2, 1].map((n) => ({ value: String(n), label: `${n} fps` })),
+          { value: '0', label: t('Same as source') },
+          ...[30, 25, 20, 15, 12, 10, 8, 5, 2, 1].map((n) => ({ value: String(n), label: t('{n} fps', { n }) })),
         ] },
-      { key: 'every', type: 'select', label: 'Frames to keep', showIf: notFirst,
+      { key: 'every', type: 'select', label: t('Frames to keep'), showIf: notFirst,
         opts: [
-          { value: '1', label: 'Every frame' },
-          { value: '2', label: 'Every 2nd frame' },
-          { value: '3', label: 'Every 3rd frame' },
-          ...[4, 5, 10, 25].map((n) => ({ value: String(n), label: `Every ${n}th frame` })),
+          { value: '1', label: t('Every frame') },
+          { value: '2', label: t('Every 2nd frame') },
+          { value: '3', label: t('Every 3rd frame') },
+          ...[4, 5, 10, 25].map((n) => ({ value: String(n), label: t('Every {n}th frame', { n }) })),
         ] },
-      { key: 'loop', type: 'select', label: 'Loop', showIf: (a) => a.mode === 'keep',
+      { key: 'loop', type: 'select', label: t('Loop'), showIf: (a) => a.mode === 'keep',
         opts: [
-          { value: 'source', label: 'Same as source' },
-          { value: 'forever', label: 'Forever' },
-          { value: 'count', label: 'Set number of plays' },
+          { value: 'source', label: t('Same as source') },
+          { value: 'forever', label: t('Forever') },
+          { value: 'count', label: t('Set number of plays') },
         ] },
-      { key: 'plays', type: 'number', min: 1, def: 3, label: 'Times to play',
+      { key: 'plays', type: 'number', min: 1, def: 3, label: t('Times to play'),
         showIf: (a) => a.mode === 'keep' && a.loop === 'count' },
     ];
   }
@@ -2055,28 +2290,23 @@
     if (maxPages > 0) {
       pdfPageInput.max = String(maxPages);
       if (Number(pdfPageInput.value) > maxPages) pdfPageInput.value = String(maxPages);
-      pdfPageCountEl.textContent = ` (of ${maxPages})`;
+      setText(pdfPageCountEl, joined([' ', t('(of {n})', { n: maxPages })]));
     } else {
       pdfPageInput.removeAttribute('max');
-      pdfPageCountEl.textContent = '';
+      setText(pdfPageCountEl, '');
     }
     pdfPageInput.disabled = pdfAllPages.checked;
   }
   pdfAllPages.addEventListener('change', refreshPdfControls);
   const filenameTemplateInput = document.getElementById('filename-template');
 
-  // Persist the filename template across sessions (web localStorage; the
-  // Electron app shares the same renderer storage).
-  try {
-    const savedTpl = localStorage.getItem('localpix-filename-template');
-    if (savedTpl) filenameTemplateInput.value = savedTpl;
-  } catch (e) { /* private mode etc. */ }
+  // Persist the filename template across sessions.
+  const savedTpl = savedSettings.get('filename-template');
+  if (savedTpl) filenameTemplateInput.value = savedTpl;
   filenameTemplateInput.addEventListener('input', () => {
-    try {
-      const v = filenameTemplateInput.value.trim();
-      if (v) localStorage.setItem('localpix-filename-template', v);
-      else localStorage.removeItem('localpix-filename-template');
-    } catch (e) { /* private mode etc. */ }
+    const v = filenameTemplateInput.value.trim();
+    if (v) savedSettings.set('filename-template', v);
+    else savedSettings.forget('filename-template');
   });
 
   // Token chips insert at the caret (replacing any selection) and re-focus
@@ -2099,7 +2329,7 @@
   // Discrete slider stops; default 250 MB, rightmost is "No limit". Files over
   // the cap are rejected at add time — before any upload — and the cap also
   // travels to the server as ?maxBytes= so it's enforced there too.
-  // Persisted like the filename template (localStorage in both modes).
+  // Persisted like the filename template.
   const MAX_SIZE_STOPS_MB = [10, 25, 50, 100, 250, 500, 1024, 2048, Infinity];
   const MAX_SIZE_DEFAULT_IDX = 4; // 250 MB — keep in sync with the HTML value
   const maxSizeSlider  = document.getElementById('max-file-size');
@@ -2111,29 +2341,22 @@
   }
   function maxFileSizeLabel() {
     const mb = MAX_SIZE_STOPS_MB[Number(maxSizeSlider.value)] ?? Infinity;
-    if (mb === Infinity) return 'No limit';
+    if (mb === Infinity) return t('No limit');
     return mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`;
   }
   (function initMaxFileSize() {
-    try {
-      const raw = localStorage.getItem('localpix-max-file-size-idx');
-      const idx = raw === null ? NaN : Number(raw);
-      if (Number.isInteger(idx) && idx >= 0 && idx < MAX_SIZE_STOPS_MB.length) {
-        maxSizeSlider.value = String(idx);
-      }
-    } catch (e) { /* private mode etc. */ }
-    maxSizeValueEl.textContent = maxFileSizeLabel();
+    const raw = savedSettings.get('max-file-size-idx');
+    const saved = raw === null ? NaN : Number(raw);
+    if (Number.isInteger(saved) && saved >= 0 && saved < MAX_SIZE_STOPS_MB.length) {
+      maxSizeSlider.value = String(saved);
+    }
+    setText(maxSizeValueEl, maxFileSizeLabel());
     maxSizeSlider.addEventListener('input', () => {
-      maxSizeValueEl.textContent = maxFileSizeLabel();
-      try {
-        const idx = Number(maxSizeSlider.value);
-        // At the default — store nothing rather than a sentinel.
-        if (idx === MAX_SIZE_DEFAULT_IDX) {
-          localStorage.removeItem('localpix-max-file-size-idx');
-        } else {
-          localStorage.setItem('localpix-max-file-size-idx', String(idx));
-        }
-      } catch (e) { /* private mode etc. */ }
+      setText(maxSizeValueEl, maxFileSizeLabel());
+      const idx = Number(maxSizeSlider.value);
+      // At the default — store nothing rather than a sentinel.
+      if (idx === MAX_SIZE_DEFAULT_IDX) savedSettings.forget('max-file-size-idx');
+      else savedSettings.set('max-file-size-idx', String(idx));
     });
   })();
 
@@ -2157,7 +2380,7 @@
       b.setAttribute('aria-checked', isActive ? 'true' : 'false');
     });
 
-    formatDescription.textContent = FORMAT_OPTIONS[fmt].description || '';
+    setText(formatDescription, FORMAT_OPTIONS[fmt].description || '');
     renderOptions();
     refreshFileNotices();
   }
@@ -2186,7 +2409,7 @@
 
   // --- Drop zone ------------------------------------------------------------
   dropZone.addEventListener('click', () => fileInput.click());
-  dropZone.addEventListener('keydown', (e) => {
+  document.getElementById('drop-browse').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       fileInput.click();
@@ -2203,6 +2426,111 @@
     addFiles([...fileInput.files]);
     fileInput.value = '';
   });
+
+  // The supported types. One Tab stop for the row, arrow keys move along it.
+  // Clicking one opens the file picker, like the rest of the drop zone.
+  (function initDropFormats() {
+    const row = document.getElementById('drop-formats');
+    INPUT_FORMATS.forEach((fmt, i) => {
+      if (i) row.append(' ', el('span', { 'aria-hidden': 'true', text: '·' }), ' ');
+      row.append(el('button', {
+        type: 'button',
+        class: 'drop-format',
+        tabindex: i ? '-1' : '0',
+        dataset: { format: fmt },
+        text: FORMAT_INFO[fmt].label,
+      }));
+    });
+    const buttons = [...row.querySelectorAll('.drop-format')];
+    row.addEventListener('keydown', (e) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      const from = buttons.indexOf(e.target);
+      if (!step || from === -1) return;
+      e.preventDefault();
+      const next = buttons[(from + step + buttons.length) % buttons.length];
+      e.target.tabIndex = -1;
+      next.tabIndex = 0;
+      next.focus();
+    });
+  })();
+
+  // --- File type descriptions -----------------------------------------------
+  // Works for any format button on the page, including ones added later in a
+  // file's own settings. Opens after a short pause on hover, at once on
+  // keyboard focus, and closes on Escape or a click.
+  (function initFormatTip() {
+    const BUTTONS = '.format-btn, .drop-format';
+    const OPEN_DELAY = 350;
+    const CLOSE_DELAY = 150; // long enough to move the pointer onto the tip
+    const GAP = 8;
+
+    const name = el('span', { class: 'format-tip-name' });
+    const ext = el('span', { class: 'format-tip-ext' });
+    const about = el('div');
+    const note = el('div', { class: 'format-tip-note',
+      text: t('LocalPix can open this type but not save it.') });
+    const tip = el('div', { class: 'format-tip', id: 'format-tip', role: 'tooltip', hidden: true },
+      el('div', { class: 'format-tip-head' }, name, ext), about, note);
+    document.body.appendChild(tip);
+
+    let anchor = null;
+    let timer = 0;
+
+    function show(btn) {
+      clearTimeout(timer);
+      if (!btn.isConnected) return;
+      hide();
+      const info = FORMAT_INFO[btn.dataset.format];
+      anchor = btn;
+      setText(name, info.label);
+      setText(ext, info.ext);
+      setText(about, info.about);
+      note.hidden = btn.dataset.format in FORMAT_OPTIONS;
+      tip.hidden = false;
+      btn.setAttribute('aria-describedby', tip.id);
+      place();
+    }
+
+    // Clear of the whole group, so it never covers the neighbouring types.
+    function place() {
+      if (!anchor) return;
+      const group = anchor.parentElement.getBoundingClientRect();
+      const at = anchor.getBoundingClientRect();
+      if (!at.width || at.bottom < 0 || at.top > window.innerHeight) { hide(); return; }
+      const { width, height } = tip.getBoundingClientRect();
+      const above = group.top - GAP - height;
+      const left = at.left + at.width / 2 - width / 2;
+      tip.style.top = `${above >= GAP ? above : group.bottom + GAP}px`;
+      tip.style.left = `${Math.max(GAP, Math.min(left, document.documentElement.clientWidth - width - GAP))}px`;
+    }
+
+    function hide() {
+      clearTimeout(timer);
+      if (anchor) anchor.removeAttribute('aria-describedby');
+      anchor = null;
+      tip.hidden = true;
+    }
+
+    document.addEventListener('mouseover', (e) => {
+      const btn = e.target.closest(BUTTONS);
+      if (btn === anchor && anchor) { clearTimeout(timer); return; }
+      if (tip.contains(e.target)) { clearTimeout(timer); return; }
+      clearTimeout(timer);
+      if (btn) timer = setTimeout(show, tip.hidden ? OPEN_DELAY : 0, btn);
+      else if (anchor) timer = setTimeout(hide, CLOSE_DELAY);
+    });
+    document.documentElement.addEventListener('mouseleave', hide);
+    document.addEventListener('focusin', (e) => {
+      if (e.target.matches(BUTTONS) && e.target.matches(':focus-visible')) show(e.target);
+      else hide();
+    });
+    document.addEventListener('focusout', hide);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+    document.addEventListener('pointerdown', hide);
+    document.addEventListener('dragenter', hide);
+    document.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+  })();
 
   // Track which actions are currently bound to the primary + alt slots.
   // Replaced wholesale by refreshConvertBatchButton() on every refresh().
@@ -2268,7 +2596,7 @@
     // exposes the control so the user can pick a fill before converting.
     if (format === 'jpeg' && anySourceMayHaveAlpha()) {
       fields.push({ key: 'background', type: 'color', def: '#ffffff',
-        label: 'Background (for transparent sources)' });
+        label: t('Background (for transparent sources)') });
     }
 
     for (const f of fields) {
@@ -2278,15 +2606,12 @@
     }
 
     if (conf.hint) {
-      const hint = document.createElement('div');
-      hint.className = 'option-hint';
-      hint.textContent = conf.hint;
-      container.appendChild(hint);
+      container.appendChild(el('div', { class: 'option-hint', text: conf.hint }));
     }
 
     if (animated) {
       const onAnimationChange = () => { onUpdate(); refreshFileNotices(); };
-      container.appendChild(el('div', { class: 'option-group-label', text: 'Animation' }));
+      container.appendChild(el('div', { class: 'option-group-label', text: t('Animation') }));
       for (const f of animationFields(format)) {
         if (f.showIf && !f.showIf(opts.anim)) continue;
         container.appendChild(renderField(f, opts.anim, onAnimationChange));
@@ -2428,13 +2753,15 @@
     }
     const skippedList = (names) =>
       names.slice(0, 5).join('\n') +
-      (names.length > 5 ? `\n…and ${names.length - 5} more` : '');
+      (names.length > 5 ? '\n' + t('…and {n} more', { n: names.length - 5 }) : '');
     const skipMsgs = [];
     if (rejected.length) {
-      skipMsgs.push(`${rejected.length} file(s) skipped (unsupported type):\n` + skippedList(rejected));
+      skipMsgs.push(tn('{n} file skipped (unsupported type):', '{n} files skipped (unsupported type):', rejected.length)
+        + '\n' + skippedList(rejected));
     }
     if (oversized.length) {
-      skipMsgs.push(`${oversized.length} file(s) skipped (over the ${maxFileSizeLabel()} max file size):\n` + skippedList(oversized));
+      skipMsgs.push(tn('{n} file skipped (over the {size} max file size):', '{n} files skipped (over the {size} max file size):',
+        oversized.length, { size: maxFileSizeLabel() }) + '\n' + skippedList(oversized));
     }
     if (skipMsgs.length) {
       alert(skipMsgs.join('\n\n'));
@@ -2490,23 +2817,23 @@
         el('div', { class: 'spinner' }),
         el('span', { class: 'download-wrap' }),
         el('button',
-          { class: 'btn-icon btn-preview', 'aria-label': 'Preview animation', 'aria-expanded': 'false',
-            title: 'Preview animation', hidden: true,
+          { class: 'btn-icon btn-preview', 'aria-label': t('Preview animation'), 'aria-expanded': 'false',
+            title: t('Preview animation'), hidden: true,
             onclick: () => toggleAnimationPreview(id) },
           playIcon(),
         ),
         el('button',
-          { class: 'btn-icon btn-customize', 'aria-label': 'Customize settings for this file',
+          { class: 'btn-icon btn-customize', 'aria-label': t('Customize settings for this file'),
             onclick: () => toggleFileDrawer(id) },
           customizeIcon,
         ),
         el('button', {
           class: 'btn btn-secondary btn-sm convert-btn',
-          text: 'Convert',
+          text: t('Convert'),
           onclick: () => convertFile(id),
         }),
         el('button',
-          { class: 'btn-icon remove-btn', 'aria-label': 'Remove',
+          { class: 'btn-icon remove-btn', 'aria-label': t('Remove'),
             onclick: () => removeFile(id) },
           closeIcon,
         ),
@@ -2533,9 +2860,7 @@
       return;
     }
 
-    const img = document.createElement('img');
-    img.className = 'thumb';
-    img.alt = 'preview';
+    const img = el('img', { class: 'thumb', alt: t('Preview') });
     const url = URL.createObjectURL(file);
     img.src = url;
     img.onload = () => {
@@ -2561,25 +2886,25 @@
       const notices = [];
 
       if (effective.targetFormat === 'jpeg' && SOURCE_KINDS_WITH_POSSIBLE_ALPHA.has(kind)) {
-        notices.push('Source may have transparency — will be flattened onto the background color for JPEG output.');
+        notices.push(t('Source may have transparency — will be flattened onto the background color for JPEG output.'));
       }
       if (effective.targetFormat === 'ico' && naturalW > 0 && naturalW !== naturalH) {
-        notices.push(`Source is ${naturalW}×${naturalH} (not square). Will be padded with transparency.`);
+        notices.push(t('Source is {size} (not square). Will be padded with transparency.', { size: `${naturalW}×${naturalH}` }));
       }
       if (kind === 'psd') {
-        notices.push('PSD imported as a flattened composite. Layers and effects are not preserved.');
+        notices.push(t('PSD imported as a flattened composite. Layers and effects are not preserved.'));
       }
       if (kind === 'heif') {
-        notices.push('HEIF/HEIC input: decoded locally; no HEIC encoder is shipped (use AVIF for similar compression).');
+        notices.push(t('HEIF/HEIC input: decoded locally; no HEIC encoder is shipped (use AVIF for similar compression).'));
       }
       if (kind === 'pdf') {
-        notices.push('PDF input: a single page is rendered (choose it with “PDF page to convert” above).');
+        notices.push(t('PDF input: a single page is rendered (choose it with “PDF page to convert” above).'));
       }
       if (kind === 'exr' && effective.targetFormat !== 'exr') {
-        notices.push('EXR input is high-dynamic-range; it will be tone-mapped to standard range for this output format.');
+        notices.push(t('EXR input is high-dynamic-range; it will be tone-mapped to standard range for this output format.'));
       }
       if (kind === 'raw') {
-        notices.push('RAW input: developed with the camera’s white balance. The result can look a little different from the camera’s own JPEG.');
+        notices.push(t('RAW input: developed with the camera’s white balance. The result can look a little different from the camera’s own JPEG.'));
       }
       if (entry.anim) {
         const note = describeAnimationOutcome(entry, effective);
@@ -2589,10 +2914,10 @@
         ? describeActiveTransforms(entry.override.transforms)
         : describeActiveTransforms();
       if (txDescription) {
-        notices.push('Transforms active: ' + txDescription);
+        notices.push(t('Transforms active: {list}', { list: txDescription }));
       }
 
-      slot.replaceChildren(...notices.map((n) => el('span', { text: '• ' + n })));
+      slot.replaceChildren(...notices.map((n) => el('span', { text: joined(['• ', n]) })));
       if (entry.preview) entry.preview.refresh();
     }
   }
@@ -2613,7 +2938,8 @@
     const seconds = entry.anim.delays.reduce((sum, d) => sum + d, 0) / 1000;
     entry.rowEl.querySelector('.anim-info').replaceChildren(
       el('span', { class: 'sep', text: '· ' }),
-      `${entry.anim.frames} frames, ${seconds.toFixed(1)} s`,
+      el('span', { text: tn('{n} frame, {seconds} s', '{n} frames, {seconds} s',
+        entry.anim.frames, { seconds: seconds.toFixed(1) }) }),
     );
     entry.rowEl.querySelector('.btn-preview').hidden = false;
     refresh();
@@ -2634,17 +2960,22 @@
   // it simply stays as it is.
   function describeAnimationOutcome(entry, settings) {
     const plan = plannedFrames(entry, settings);
-    if (!plan) return 'Animated source: only the first frame will be converted.';
+    if (!plan) return t('Animated source: only the first frame will be converted.');
     const { frames, width, height } = entry.anim;
     const kept = plan.index.length;
-    const share = kept < frames ? `${kept} of ${frames}` : `${frames}`;
-    if (settings.opts.anim.mode === 'frames') return `${share} frames will be saved as separate files.`;
-    const parts = [];
-    if (kept < frames) parts.push(`${share} frames will be kept. The length stays the same.`);
-    if (settings.targetFormat === 'avif' && width * height * kept > 20e6) {
-      parts.push('Animated AVIF is slow to encode. Fewer frames or a smaller size will speed it up.');
+    if (settings.opts.anim.mode === 'frames') {
+      return kept < frames
+        ? t('{kept} of {total} frames will be saved as separate files.', { kept, total: frames })
+        : t('{total} frames will be saved as separate files.', { total: frames });
     }
-    return parts.join(' ');
+    const parts = [];
+    if (kept < frames) {
+      parts.push(t('{kept} of {total} frames will be kept. The length stays the same.', { kept, total: frames }));
+    }
+    if (settings.targetFormat === 'avif' && width * height * kept > 20e6) {
+      parts.push(t('Animated AVIF is slow to encode. Fewer frames or a smaller size will speed it up.'));
+    }
+    return parts.length ? joined(parts, ' ') : '';
   }
 
   function toggleAnimationPreview(id) {
@@ -2671,11 +3002,11 @@
     const host = entry.rowEl.querySelector('.anim-preview');
     const toggleBtn = entry.rowEl.querySelector('.btn-preview');
 
-    const views = el('div', { class: 'transforms-segmented anim-views', role: 'radiogroup', 'aria-label': 'Preview' });
+    const views = el('div', { class: 'transforms-segmented anim-views', role: 'radiogroup', 'aria-label': t('Preview') });
     const stage = el('div', { class: 'anim-stage' });
     const canvas = el('canvas');
     const playBtn = el('button', { type: 'button', class: 'btn-icon', onclick: () => (playing ? pause() : play()) });
-    const scrub = el('input', { type: 'range', min: 0, value: 0, 'aria-label': 'Frame',
+    const scrub = el('input', { type: 'range', min: 0, value: 0, 'aria-label': t('Frame'),
       oninput: () => { pause(); seek(Number(scrub.value)); } });
     const readout = el('span', { class: 'anim-readout' });
     const controls = el('div', { class: 'anim-controls' }, playBtn, scrub, readout);
@@ -2697,7 +3028,7 @@
     function setPlaying(on) {
       playing = on;
       playBtn.replaceChildren(on ? pauseIcon() : playIcon());
-      playBtn.setAttribute('aria-label', on ? 'Pause' : 'Play');
+      bindMessage(playBtn, 'aria-label', on ? t('Pause') : t('Play'));
     }
 
     async function decodeFrame(k) {
@@ -2716,7 +3047,7 @@
       image.close();
       at = k;
       scrub.value = String(k);
-      scrub.setAttribute('aria-valuetext', `Frame ${k + 1} of ${plan.index.length}`);
+      bindMessage(scrub, 'aria-valuetext', t('Frame {n} of {total}', { n: k + 1, total: plan.index.length }));
       const seconds = plan.delay.slice(0, k).reduce((sum, d) => sum + d, 0) / 1000;
       readout.textContent = `${k + 1} / ${plan.index.length} · ${seconds.toFixed(2)} s`;
     }
@@ -2757,7 +3088,7 @@
       if (decoder) decoder.close();
       decoder = null;
       controls.hidden = true;
-      stage.replaceChildren(el('span', { class: 'anim-readout', text: 'This file can’t be previewed here.' }));
+      stage.replaceChildren(el('span', { class: 'anim-readout', text: t('This file can’t be previewed here.') }));
     }
 
     function freeSource() {
@@ -2792,7 +3123,7 @@
           delays = info ? info.delays : [100];
           if (!decoder) {
             imgUrl = URL.createObjectURL(blob);
-            stage.replaceChildren(el('img', { src: imgUrl, alt: 'Animation preview' }));
+            stage.replaceChildren(el('img', { src: imgUrl, alt: t('Animation preview') }));
           }
         }
         controls.hidden = !decoder;
@@ -2818,9 +3149,9 @@
       const drops = !!planned && planned.index.length < entry.anim.frames && !!window.ImageDecoder;
       const plannedKey = drops ? planned.index.join() : '';
       const options = [
-        ['original', 'Original'],
-        ...(drops ? [['planned', 'Chosen frames']] : []),
-        ...(entry.convertedAnimation ? [['converted', 'Converted file']] : []),
+        ['original', t('Original')],
+        ...(drops ? [['planned', t('Chosen frames')]] : []),
+        ...(entry.convertedAnimation ? [['converted', t('Converted file')]] : []),
       ];
 
       // Show the effect of a new frame choice as soon as it is made.
@@ -2879,24 +3210,24 @@
     const parts = [];
     if (s.resize.mode === 'max') {
       const dims = [s.resize.width, s.resize.height].filter(Boolean).join('×');
-      if (dims) parts.push('max ' + dims + 'px');
+      if (dims) parts.push(t('max {size}px', { size: dims }));
     } else if (s.resize.mode === 'percentage') {
       if (s.resize.percentage && s.resize.percentage !== 100) parts.push(s.resize.percentage + '%');
     } else if (s.resize.mode === 'exact') {
-      if (s.resize.width && s.resize.height) parts.push('exact ' + s.resize.width + '×' + s.resize.height);
+      if (s.resize.width && s.resize.height) parts.push(t('exact {size}', { size: s.resize.width + '×' + s.resize.height }));
     }
-    if (s.rotate !== 0) parts.push('rotate ' + s.rotate + '°');
-    if (s.flip.horizontal) parts.push('flip H');
-    if (s.flip.vertical) parts.push('flip V');
+    if (s.rotate !== 0) parts.push(t('rotate {degrees}°', { degrees: s.rotate }));
+    if (s.flip.horizontal) parts.push(t('flip H'));
+    if (s.flip.vertical) parts.push(t('flip V'));
     if (s.crop.box && s.crop.box.width > 0) {
-      parts.push('crop ' + s.crop.box.width + '×' + s.crop.box.height + 'px');
+      parts.push(t('crop {size}', { size: s.crop.box.width + '×' + s.crop.box.height + 'px' }));
     } else if (s.crop.aspect !== 'none') {
-      const label = s.crop.aspect === 'custom'
-        ? (s.crop.customW && s.crop.customH ? 'crop ' + s.crop.customW + ':' + s.crop.customH : '')
-        : 'crop ' + s.crop.aspect;
-      if (label) parts.push(label);
+      const size = s.crop.aspect === 'custom'
+        ? (s.crop.customW && s.crop.customH ? s.crop.customW + ':' + s.crop.customH : '')
+        : s.crop.aspect;
+      if (size) parts.push(t('crop {size}', { size }));
     }
-    return parts.join(', ');
+    return parts.length ? joined(parts, ', ') : '';
   }
 
   // Resolve the effective conversion settings for a file: its own override
@@ -2998,8 +3329,8 @@
       const txDesc = describeActiveTransforms(override.transforms);
       bar.replaceChildren(
         el('span', { class: 'override-badge', text: override.target.toUpperCase() }),
-        el('span', { class: 'override-info', text: txDesc || 'custom settings' }),
-        el('button', { class: 'btn-revert', text: 'Reset',
+        el('span', { class: 'override-info', text: txDesc || t('custom settings') }),
+        el('button', { class: 'btn-revert', text: t('Reset'),
           onclick: () => resetFileToDefaults(id) }),
       );
     }
@@ -3012,7 +3343,7 @@
       png: 'PNG', tiff: 'TIFF', webp: 'WebP',
     };
     const formatMini = el('div', { class: 'file-format-mini', role: 'radiogroup',
-      'aria-label': 'Output format for this file' });
+      'aria-label': t('Output format for this file') });
     for (const fmt of FORMATS) {
       formatMini.appendChild(el('button', {
         type: 'button',
@@ -3053,15 +3384,15 @@
 
     // -- Assemble
     drawer.appendChild(el('div', { class: 'file-drawer-section' },
-      el('div', { class: 'file-drawer-label', text: 'Format' }),
+      el('div', { class: 'file-drawer-label', text: t('Format') }),
       formatMini,
     ));
     drawer.appendChild(el('div', { class: 'file-drawer-section' },
-      el('div', { class: 'file-drawer-label', text: 'Options' }),
+      el('div', { class: 'file-drawer-label', text: t('Options') }),
       optsPanel,
     ));
     drawer.appendChild(el('div', { class: 'file-drawer-section' },
-      el('div', { class: 'file-drawer-label', text: 'Transforms' }),
+      el('div', { class: 'file-drawer-label', text: t('Transforms') }),
       txPanel,
     ));
   }
@@ -3093,8 +3424,8 @@
     overrideBar.replaceChildren(
       el('span', { class: 'override-badge', text: fmtLabel }),
       el('span', { class: 'override-info',
-        text: txDesc ? txDesc : 'custom settings' }),
-      el('button', { class: 'btn-revert', text: 'Reset',
+        text: txDesc || t('custom settings') }),
+      el('button', { class: 'btn-revert', text: t('Reset'),
         onclick: () => resetFileToDefaults(id) }),
     );
 
@@ -3163,7 +3494,8 @@
         download: data.convertedName,
         title: data.convertedName },
       downloadIcon,
-      ' ' + label,
+      ' ',
+      el('span', { text: label }),
     );
   }
 
@@ -3217,7 +3549,9 @@
       if (frameFiles.length) {
         row.querySelector('.result-info').replaceChildren(
           el('span', { class: 'arrow', text: '→' }),
-          ` ${frameFiles.length} file${frameFiles.length === 1 ? '' : 's'} `,
+          ' ',
+          el('span', { text: tn('{n} file', '{n} files', frameFiles.length) }),
+          ' ',
           el('span', { class: 'sep', text: '·' }),
           ' ' + formatSize(totalSize),
         );
@@ -3225,7 +3559,9 @@
       } else if (results.length > 1) {
         row.querySelector('.result-info').replaceChildren(
           el('span', { class: 'arrow', text: '→' }),
-          ` ${results.length} pages `,
+          ' ',
+          el('span', { text: tn('{n} page', '{n} pages', results.length) }),
+          ' ',
           el('span', { class: 'sep', text: '·' }),
           ' ' + formatSize(totalSize),
         );
@@ -3242,10 +3578,10 @@
           ? Math.round((savings / data.originalSize) * 100)
           : 0;
         const savingsNode = savings > 0
-          ? el('span', { class: 'savings', text: '↓ ' + pct + '% saved' })
+          ? el('span', { class: 'savings', text: t('↓ {percent}% saved', { percent: pct }) })
           : el('span',
               { style: { color: 'var(--text-muted)' },
-                text: pct === 0 ? 'same size' : '↑ larger' });
+                text: pct === 0 ? t('same size') : t('↑ larger') });
 
         row.querySelector('.result-info').replaceChildren(
           el('span', { class: 'arrow', text: '→' }),
@@ -3257,19 +3593,19 @@
           savingsNode,
         );
         row.querySelector('.download-wrap').replaceChildren(
-          downloadLinkFor(data, 'Save'),
+          downloadLinkFor(data, t('Save')),
         );
       }
 
-      convertBtn.textContent = 'Reconvert';
+      setText(convertBtn, t('Reconvert'));
       convertBtn.disabled = false;
     } catch (err) {
       entry.state = 'error';
       row.className = 'file-row error';
       row.querySelector('.result-info').replaceChildren(
-        el('span', { class: 'error-msg', text: ' — ' + err.message }),
+        el('span', { class: 'error-msg', text: joined([' — ', serverMessage(err.message)]) }),
       );
-      convertBtn.textContent = 'Retry';
+      setText(convertBtn, t('Retry'));
       convertBtn.disabled = false;
     }
 
@@ -3308,7 +3644,6 @@
       else if (e.state === 'done') done++;
     }
     const total = pending + done;
-    const plural = (n) => n === 1 ? '' : 's';
 
     convertMenu.hidden = true;
     convertToggleBtn.setAttribute('aria-expanded', 'false');
@@ -3317,7 +3652,7 @@
       convertPrimaryBtn.disabled = true;
       convertToggleBtn.style.display = 'none';
       convertSplit.classList.add('solo');
-      convertPrimaryLbl.textContent = 'Convert';
+      setText(convertPrimaryLbl, t('Convert'));
       currentPrimaryAction = null;
       currentAltAction = null;
       return;
@@ -3327,23 +3662,23 @@
 
     if (pending === total) {
       // Fresh batch — everything still to do.
-      convertPrimaryLbl.textContent = `Convert ${pending} file${plural(pending)}`;
+      setText(convertPrimaryLbl, tn('Convert {n} file', 'Convert {n} files', pending));
       currentPrimaryAction = convertNew;
       currentAltAction = null;
       convertToggleBtn.style.display = 'none';
       convertSplit.classList.add('solo');
     } else if (done === total) {
       // Everything's converted — reconvert is the only useful batch action.
-      convertPrimaryLbl.textContent = `Reconvert all ${done} file${plural(done)}`;
+      setText(convertPrimaryLbl, tn('Reconvert all {n} file', 'Reconvert all {n} files', done));
       currentPrimaryAction = reconvertAll;
       currentAltAction = null;
       convertToggleBtn.style.display = 'none';
       convertSplit.classList.add('solo');
     } else {
       // Mixed — Convert New is the default; offer Reconvert All as the alt.
-      convertPrimaryLbl.textContent = `Convert ${pending} new`;
+      setText(convertPrimaryLbl, t('Convert {n} new', { n: pending }));
       currentPrimaryAction = convertNew;
-      convertAltBtn.textContent = `Reconvert all (${total})`;
+      setText(convertAltBtn, t('Reconvert all ({n})', { n: total }));
       currentAltAction = reconvertAll;
       convertToggleBtn.style.display = '';
       convertToggleBtn.disabled = false;
@@ -3372,7 +3707,7 @@
     document.body.classList.toggle('has-files', count > 0);
     emptyState.style.display = count === 0 ? 'block' : 'none';
     batchBar.style.display = count > 0 ? 'flex' : 'none';
-    fileCount.textContent = `${count} file${count !== 1 ? 's' : ''}`;
+    setText(fileCount, tn('{n} file', '{n} files', count));
     refreshConvertBatchButton();
 
     // SVG density only visible when an SVG file is in the list.
@@ -3417,7 +3752,8 @@
   //
   // Convention: 'class' → className, 'text' → textContent, 'dataset' →
   // dataset assign, onXxx → addEventListener, true → bare attribute,
-  // false/null → omitted.
+  // false/null → omitted. A Message from t() works for 'text' and any
+  // attribute, and stays up to date when the language changes.
   function el(tag, attrs, ...children) {
     const node = document.createElement(tag);
     if (attrs) applyAttrs(node, attrs);
@@ -3434,6 +3770,7 @@
   function applyAttrs(node, attrs, isSvg) {
     for (const [k, v] of Object.entries(attrs)) {
       if (v == null || v === false) continue;
+      if (v instanceof Message) { bindMessage(node, k, v); continue; }
       if (k === 'class') node.setAttribute('class', String(v));
       else if (k === 'text') node.textContent = String(v);
       else if (k === 'dataset' && typeof v === 'object') Object.assign(node.dataset, v);
@@ -3483,7 +3820,7 @@
   let appVersion = null;
 
   function setOutputFolderDisplay(path) {
-    outputFolderPathEl.textContent = path || '(unknown)';
+    setText(outputFolderPathEl, path || t('(unknown)'));
     outputFolderPathEl.title = path || '';
   }
 
@@ -3511,7 +3848,7 @@
         try {
           await window.localpix.openOutputFolder();
         } catch (e) {
-          alert(`Could not open output folder: ${e.message}`);
+          alert(t('Could not open output folder: {error}', { error: e.message }));
         }
       });
       changeFolderBtn.addEventListener('click', async () => {
@@ -3519,7 +3856,7 @@
           const newPath = await window.localpix.selectOutputFolder();
           if (newPath) setOutputFolderDisplay(newPath);
         } catch (e) {
-          alert(`Could not change output folder: ${e.message}`);
+          alert(t('Could not change output folder: {error}', { error: e.message }));
         }
       });
       window.localpix.onOutputFolderChanged?.((p) => setOutputFolderDisplay(p));
@@ -3548,7 +3885,7 @@
 
   updateCheckBtn.addEventListener('click', async () => {
     updateCheckBtn.disabled = true;
-    updateResultEl.textContent = ' Checking…';
+    setText(updateResultEl, joined([' ', t('Checking…')]));
     try {
       const resp = await fetch(UPDATE_API_URL, {
         headers: { Accept: 'application/vnd.github+json' },
@@ -3556,11 +3893,11 @@
       if (!resp.ok) throw new Error(`GitHub responded ${resp.status}`);
       const rel = await resp.json();
       const latest = String(rel.tag_name || '');
-      updateResultEl.textContent = ' ';
+      setText(updateResultEl, ' ');
       if (!latest) {
-        updateResultEl.textContent = ' No releases found.';
+        setText(updateResultEl, joined([' ', t('No releases found.')]));
       } else if (appVersion && !isNewerVersion(latest, appVersion)) {
-        updateResultEl.textContent = ' Up to date ✓';
+        setText(updateResultEl, joined([' ', t('Up to date ✓')]));
       } else {
         // Newer than us — or we don't know our own version (static preview):
         // either way, link the release page. Opens in the system browser in
@@ -3569,11 +3906,11 @@
           href: rel.html_url || 'https://github.com/zingiber96/LocalPix/releases',
           target: '_blank',
           rel: 'noopener noreferrer',
-          text: `${latest} available — download`,
+          text: t('{version} available — download', { version: latest }),
         }));
       }
     } catch (e) {
-      updateResultEl.textContent = ' Check failed — are you online?';
+      setText(updateResultEl, joined([' ', t('Check failed — are you online?')]));
     } finally {
       updateCheckBtn.disabled = false;
     }
@@ -3599,11 +3936,11 @@
   // window.prompt() (Chromium drops it there), so preset naming uses this
   // DOM-built modal instead. Resolves with the entered string, or null on
   // cancel/Escape/backdrop click.
-  function promptForText({ title, initial = '', confirmLabel = 'Save' }) {
+  function promptForText({ title, initial = '', confirmLabel = t('Save') }) {
     return new Promise((resolve) => {
       const input = el('input', { type: 'text', value: initial, spellcheck: 'false' });
       const okBtn = el('button', { type: 'button', class: 'btn btn-primary btn-sm', text: confirmLabel });
-      const cancelBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Cancel' });
+      const cancelBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: t('Cancel') });
       const modal = el('div',
         { class: 'crop-modal', role: 'dialog', 'aria-label': title, style: { minWidth: '280px' } },
         el('label', { class: 'field-label', text: title }),
@@ -3663,7 +4000,7 @@
     let presets = {};
 
     function rebuildDropdown(selected) {
-      sel.replaceChildren(el('option', { value: '', text: 'Presets…' }));
+      sel.replaceChildren(el('option', { value: '', text: t('Presets…') }));
       for (const name of Object.keys(presets).sort((a, b) => a.localeCompare(b))) {
         sel.appendChild(el('option', { value: name, text: name }));
       }
@@ -3694,10 +4031,10 @@
 
     saveBtn.addEventListener('click', async () => {
       // window.prompt doesn't exist in Electron — use the in-app dialog.
-      const raw = await promptForText({ title: 'Preset name', initial: sel.value || '' });
+      const raw = await promptForText({ title: t('Preset name'), initial: sel.value || '' });
       const name = (raw || '').trim();
       if (!name) return;
-      if (presets[name] && !window.confirm(`Replace existing preset "${name}"?`)) return;
+      if (presets[name] && !window.confirm(t('Replace existing preset "{name}"?', { name }))) return;
       presets[name] = snapshotGlobalSettings();
       await store.save(presets);
       rebuildDropdown(name);
@@ -3706,7 +4043,7 @@
     deleteBtn.addEventListener('click', async () => {
       const name = sel.value;
       if (!name || !presets[name]) return;
-      if (!window.confirm(`Delete preset "${name}"?`)) return;
+      if (!window.confirm(t('Delete preset "{name}"?', { name }))) return;
       delete presets[name];
       await store.save(presets);
       rebuildDropdown('');
@@ -3875,7 +4212,7 @@
     const naturalW = entry.naturalW, naturalH = entry.naturalH;
 
     const url = URL.createObjectURL(entry.file);
-    const img = el('img', { src: url, alt: 'Crop preview', draggable: false });
+    const img = el('img', { src: url, alt: t('Crop preview'), draggable: false });
 
     const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
     const rect = el('div', { class: 'crop-rect' },
@@ -3883,30 +4220,30 @@
     const stage = el('div', { class: 'crop-stage' }, img, rect);
 
     const readout = el('span', { class: 'crop-readout', text: '' });
-    const aspectSel = el('select', { 'aria-label': 'Aspect lock' });
+    const aspectSel = el('select', { 'aria-label': t('Aspect lock') });
     for (const [value, label] of [
-      ['free', 'Free'], ['1:1', '1:1'],
-      ['4:3', '4:3 (landscape)'], ['3:4', '3:4 (portrait)'],
-      ['3:2', '3:2 (landscape)'], ['2:3', '2:3 (portrait)'],
-      ['16:9', '16:9 (landscape)'], ['9:16', '9:16 (portrait)'],
+      ['free', t('Free')], ['1:1', '1:1'],
+      ['4:3', t('{ratio} (landscape)', { ratio: '4:3' })], ['3:4', t('{ratio} (portrait)', { ratio: '3:4' })],
+      ['3:2', t('{ratio} (landscape)', { ratio: '3:2' })], ['2:3', t('{ratio} (portrait)', { ratio: '2:3' })],
+      ['16:9', t('{ratio} (landscape)', { ratio: '16:9' })], ['9:16', t('{ratio} (portrait)', { ratio: '9:16' })],
     ]) {
       aspectSel.appendChild(el('option', { value, text: label }));
     }
 
-    const applyBtn = el('button', { class: 'btn btn-primary btn-sm', type: 'button', text: 'Apply crop' });
-    const clearBtn = el('button', { class: 'btn btn-secondary btn-sm', type: 'button', text: 'Clear crop' });
-    const cancelBtn = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: 'Cancel' });
+    const applyBtn = el('button', { class: 'btn btn-primary btn-sm', type: 'button', text: t('Apply crop') });
+    const clearBtn = el('button', { class: 'btn btn-secondary btn-sm', type: 'button', text: t('Clear crop') });
+    const cancelBtn = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: t('Cancel') });
 
-    const modal = el('div', { class: 'crop-modal', role: 'dialog', 'aria-label': 'Crop image' },
+    const modal = el('div', { class: 'crop-modal', role: 'dialog', 'aria-label': t('Crop image') },
       el('div', { class: 'crop-modal-bar' },
-        el('span', { class: 'field-label', text: 'Aspect lock', style: { marginBottom: '0' } }),
+        el('span', { class: 'field-label', text: t('Aspect lock'), style: { marginBottom: '0' } }),
         aspectSel,
         readout,
       ),
       stage,
       el('div', { class: 'crop-modal-footer' },
         el('span', { class: 'crop-note',
-          text: 'Drag to select · crop applies before rotation/resize' }),
+          text: t('Drag to select · crop applies before rotation/resize') }),
         cancelBtn, clearBtn, applyBtn,
       ),
     );
@@ -4097,7 +4434,7 @@
     });
     img.addEventListener('error', () => {
       close();
-      alert('Could not load a preview of this image for cropping.');
+      alert(t('Could not load a preview of this image for cropping.'));
     });
 
     document.body.appendChild(backdrop);
@@ -4174,47 +4511,47 @@
     }
 
     // -- Resize row
-    const resizeSeg = segmentedRow('Resize mode', [
-      { label: 'None', value: 'none' },
-      { label: 'Max dim', value: 'max' },
-      { label: 'Percentage', value: 'percentage' },
-      { label: 'Exact', value: 'exact' },
+    const resizeSeg = segmentedRow(t('Resize mode'), [
+      { label: t('None'), value: 'none' },
+      { label: t('Max dim'), value: 'max' },
+      { label: t('Percentage'), value: 'percentage' },
+      { label: t('Exact'), value: 'exact' },
     ], (v) => state.resize.mode === v, (v) => { state.resize.mode = v; });
 
-    const maxW = numInput({ min: 1, placeholder: 'W' }, () => state.resize.width, (v) => { state.resize.width = v; });
-    const maxH = numInput({ min: 1, placeholder: 'H' }, () => state.resize.height, (v) => { state.resize.height = v; });
+    const maxW = numInput({ min: 1, placeholder: t('W') }, () => state.resize.width, (v) => { state.resize.width = v; });
+    const maxH = numInput({ min: 1, placeholder: t('H') }, () => state.resize.height, (v) => { state.resize.height = v; });
     const maxBox = el('div', { class: 'resize-inputs' },
       maxW, el('span', { class: 'resize-sep', text: '×' }), maxH,
-      el('span', { class: 'resize-unit', text: 'px (bound the long edge)' }));
+      el('span', { class: 'resize-unit', text: t('px (bound the long edge)') }));
 
     const pctInput = numInput({ min: 1, max: 1000 }, () => state.resize.percentage, (v) => { state.resize.percentage = v || 100; });
     if (!pctInput.value) pctInput.value = state.resize.percentage || 100;
     const pctBox = el('div', { class: 'resize-inputs' },
       pctInput, el('span', { class: 'resize-unit', text: '%' }));
 
-    const exactW = numInput({ min: 1, placeholder: 'W' }, () => state.resize.width, (v) => { state.resize.width = v; });
-    const exactH = numInput({ min: 1, placeholder: 'H' }, () => state.resize.height, (v) => { state.resize.height = v; });
+    const exactW = numInput({ min: 1, placeholder: t('W') }, () => state.resize.width, (v) => { state.resize.width = v; });
+    const exactH = numInput({ min: 1, placeholder: t('H') }, () => state.resize.height, (v) => { state.resize.height = v; });
     const exactBox = el('div', { class: 'resize-inputs' },
       exactW, el('span', { class: 'resize-sep', text: '×' }), exactH,
-      el('span', { class: 'resize-unit', text: 'px (will crop to match)' }));
+      el('span', { class: 'resize-unit', text: t('px (will crop to match)') }));
 
-    const upscaleRow = checkboxRow('Allow upscale (default off)',
+    const upscaleRow = checkboxRow(t('Allow upscale (default off)'),
       () => !!state.resize.upscale, (v) => { state.resize.upscale = v; });
     upscaleRow.classList.add('resize-upscale-row');
 
     const previewLine = el('div', { class: 'resize-preview', hidden: true });
 
     // -- Rotate / flip row
-    const rotateSeg = segmentedRow('Rotation', [
+    const rotateSeg = segmentedRow(t('Rotation'), [
       { label: '0°', value: 0 },
       { label: '90°', value: 90 },
       { label: '180°', value: 180 },
       { label: '270°', value: 270 },
     ], (v) => state.rotate === v, (v) => { state.rotate = v; });
 
-    const flipHRow = checkboxRow('Flip horizontal',
+    const flipHRow = checkboxRow(t('Flip horizontal'),
       () => !!state.flip.horizontal, (v) => { state.flip.horizontal = v; });
-    const flipVRow = checkboxRow('Flip vertical',
+    const flipVRow = checkboxRow(t('Flip vertical'),
       () => !!state.flip.vertical, (v) => { state.flip.vertical = v; });
 
     // -- Crop row
@@ -4227,13 +4564,13 @@
       },
     });
     for (const [value, label] of [
-      ['none', 'None'], ['1:1', '1:1 (square)'], ['4:3', '4:3'],
-      ['3:2', '3:2'], ['16:9', '16:9'], ['custom', 'Custom…'],
+      ['none', t('None')], ['1:1', t('1:1 (square)')], ['4:3', '4:3'],
+      ['3:2', '3:2'], ['16:9', '16:9'], ['custom', t('Custom…')],
     ]) {
       cropSel.appendChild(el('option', { value, selected: state.crop.aspect === value, text: label }));
     }
-    const cropW = numInput({ min: 1, placeholder: 'W' }, () => state.crop.customW, (v) => { state.crop.customW = v; });
-    const cropH = numInput({ min: 1, placeholder: 'H' }, () => state.crop.customH, (v) => { state.crop.customH = v; });
+    const cropW = numInput({ min: 1, placeholder: t('W') }, () => state.crop.customW, (v) => { state.crop.customW = v; });
+    const cropH = numInput({ min: 1, placeholder: t('H') }, () => state.crop.customH, (v) => { state.crop.customH = v; });
     const cropCustomBox = el('div', { class: 'crop-custom-inputs' },
       cropW, el('span', { class: 'resize-sep', text: ':' }), cropH);
 
@@ -4243,15 +4580,15 @@
     if (previewEntry) {
       const canPreview = !KINDS_WITHOUT_PREVIEW.has(previewEntry.kind);
       cropBtn = el('button', {
-        type: 'button', class: 'btn btn-secondary btn-sm', text: 'Crop…',
+        type: 'button', class: 'btn btn-secondary btn-sm', text: '',
         disabled: !canPreview,
-        title: canPreview ? 'Draw a crop region on the image'
-          : 'Manual crop needs a format the browser can preview',
+        title: canPreview ? t('Draw a crop region on the image')
+          : t('Manual crop needs a format the browser can preview'),
         onclick: () => openCropModal(previewEntry, state, changed),
       });
       cropBoxReadout = el('span', { class: 'crop-box-readout' });
       cropClearBtn = el('button', {
-        type: 'button', class: 'btn-revert', text: 'Clear', hidden: true,
+        type: 'button', class: 'btn-revert', text: t('Clear'), hidden: true,
         onclick: () => { state.crop.box = null; changed(); },
       });
       cropManualRow = el('div', { class: 'crop-manual-row' },
@@ -4264,9 +4601,9 @@
       onchange: () => { state.kernel = kernelSel.value; changed(); },
     });
     for (const [value, label] of [
-      ['lanczos3', 'Lanczos 3 (default)'], ['lanczos2', 'Lanczos 2'],
+      ['lanczos3', t('Lanczos 3 (default)')], ['lanczos2', 'Lanczos 2'],
       ['mitchell', 'Mitchell'], ['cubic', 'Cubic'],
-      ['nearest', 'Nearest (sharp pixels)'],
+      ['nearest', t('Nearest (sharp pixels)')],
     ]) {
       kernelSel.appendChild(el('option', { value, selected: state.kernel === value, text: label }));
     }
@@ -4286,15 +4623,15 @@
       cropSel.value = state.crop.aspect;
       cropCustomBox.hidden = state.crop.aspect !== 'custom';
       if (cropBtn) {
-        cropBtn.textContent = box ? 'Edit crop region…' : 'Open crop overlay…';
+        setText(cropBtn, box ? t('Edit crop region…') : t('Open crop overlay…'));
         cropBoxReadout.textContent = box
           ? `${box.width}×${box.height}px @ (${box.left}, ${box.top})` : '';
         cropClearBtn.hidden = !box;
       }
       const preview = computeResizePreview(state, previewEntry);
       if (preview) {
-        previewLine.textContent = '→ ' + preview
-          + (previewEntry ? '' : ' (preview from first file)');
+        setText(previewLine, previewEntry ? '→ ' + preview
+          : joined(['→ ', preview, ' ', t('(preview from first file)')]));
         previewLine.hidden = false;
       } else {
         previewLine.hidden = true;
@@ -4304,18 +4641,18 @@
 
     container.append(
       el('div', { class: 'transforms-row' },
-        el('div', { class: 'field-label', text: 'Resize' }),
+        el('div', { class: 'field-label', text: t('Resize') }),
         resizeSeg, maxBox, pctBox, exactBox, upscaleRow, previewLine),
       el('div', { class: 'transforms-row' },
-        el('div', { class: 'field-label', text: 'Rotate & flip' }),
+        el('div', { class: 'field-label', text: t('Rotate & flip') }),
         rotateSeg,
         el('div', { class: 'flip-row' }, flipHRow, flipVRow)),
       el('div', { class: 'transforms-row' },
-        el('div', { class: 'field-label', text: previewEntry ? 'Crop' : 'Crop to aspect' }),
+        el('div', { class: 'field-label', text: previewEntry ? t('Crop') : t('Crop to aspect') }),
         el('div', { class: 'transforms-aspect-row' }, cropSel, cropCustomBox),
         cropManualRow),
       el('div', { class: 'transforms-row' },
-        el('div', { class: 'field-label', text: 'Resample kernel' }),
+        el('div', { class: 'field-label', text: t('Resample kernel') }),
         kernelSel),
     );
 
@@ -4360,7 +4697,7 @@
     window.refreshTransformsUI = function () {
       const n = countActiveTransforms();
       if (n > 0) {
-        badge.textContent = n + ' active';
+        setText(badge, t('{n} active', { n }));
         badge.hidden = false;
         resetBtn.hidden = false;
       } else {
@@ -4380,9 +4717,79 @@
   setTargetFormat('webp');
   refresh();
 
+  // -- Language picker --------------------------------------------------------
+  // The desktop app works out the language itself, because its menus need it
+  // too, and keeps the choice in config.json. In a browser it comes from the
+  // browser's own preferences, with the choice kept in localStorage.
+  (function initLanguage() {
+    const select = document.getElementById('language-select');
+    const translationNote = document.getElementById('translation-note');
+    const reportLink = document.getElementById('translation-report');
+    const desktop = window.localpix && window.localpix.setLanguage ? window.localpix : null;
+
+    // Text written in the HTML: remember the English as each spot's key.
+    for (const node of document.querySelectorAll('[data-i18n]')) {
+      bindMessage(node, 'text', t(node.textContent.trim().replace(/\s+/g, ' ')));
+    }
+    for (const node of document.querySelectorAll('[data-i18n-marked]')) {
+      bindMessage(node, 'marked', t(node.dataset.i18nMarked));
+    }
+    for (const node of document.querySelectorAll('[data-i18n-attrs]')) {
+      for (const name of node.dataset.i18nAttrs.split(' ')) {
+        bindMessage(node, name, t(node.getAttribute(name)));
+      }
+    }
+
+    async function use(code) {
+      let dict = {};
+      if (code !== 'en') {
+        try {
+          const resp = await fetch(`i18n/${code}.json`);
+          if (!resp.ok) throw new Error(String(resp.status));
+          dict = await resp.json();
+        } catch (e) {
+          code = 'en'; // the app still works, just not translated
+        }
+      }
+      language = code;
+      dictionary = dict;
+      document.documentElement.lang = code;
+      select.value = code;
+      translationNote.hidden = !LocalPixI18n.MACHINE_TRANSLATED.includes(code);
+      // A new GitHub issue, opened in the browser only when clicked.
+      reportLink.href = 'https://github.com/zingiber96/LocalPix/issues/new?title='
+        + encodeURIComponent(`Translation (${LocalPixI18n.LANGUAGES[code]}): `);
+      for (const node of document.querySelectorAll('[data-i18n-bound]')) {
+        for (const [slot, message] of Object.entries(boundMessages.get(node))) {
+          renderMessage(node, slot, message);
+        }
+      }
+    }
+
+    for (const [code, name] of Object.entries(LocalPixI18n.LANGUAGES)) {
+      select.appendChild(el('option', { value: code, text: name, lang: code }));
+    }
+    select.addEventListener('change', () => {
+      const code = select.value;
+      use(code);
+      if (desktop) desktop.setLanguage(code);
+      else try { localStorage.setItem('localpix-language', code); } catch (e) { /* private mode */ }
+    });
+
+    let chosen = desktop && desktop.language;
+    if (!chosen) try { chosen = localStorage.getItem('localpix-language'); } catch (e) { /* private mode */ }
+    const first = LocalPixI18n.pickLanguage([chosen, ...navigator.languages]);
+    if (first !== 'en') {
+      document.documentElement.classList.add('i18n-loading');
+      use(first).finally(() => document.documentElement.classList.remove('i18n-loading'));
+    } else {
+      select.value = 'en';
+    }
+  })();
+
   // -- Theme toggle ---------------------------------------------------------
   // Three implicit states from the user's perspective: light, dark, auto.
-  // "Auto" = no localStorage entry; the @media(prefers-color-scheme) rules
+  // "Auto" = nothing saved; the @media(prefers-color-scheme) rules
   // pick the theme. Once the user clicks the toggle, their choice is
   // persisted and overrides the system preference for this app.
   (function initThemeToggle() {
@@ -4404,11 +4811,11 @@
 
       if (theme === 'light' || theme === 'dark') {
         document.documentElement.dataset.theme = theme;
-        try { localStorage.setItem('localpix-theme', theme); } catch (e) {}
+        savedSettings.set('theme', theme);
       } else {
         // 'auto' — clear override and fall back to system pref
         delete document.documentElement.dataset.theme;
-        try { localStorage.removeItem('localpix-theme'); } catch (e) {}
+        savedSettings.forget('theme');
       }
 
       // Two RAFs guarantees the new theme has painted before we re-enable

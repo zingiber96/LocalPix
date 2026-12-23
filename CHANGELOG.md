@@ -31,6 +31,16 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
   upright with the camera's white balance and any lens corrections stored
   in the file. With "Strip metadata" off, the camera, lens, exposure,
   date and location are kept.
+- **Languages.** LocalPix is now available in German, Spanish, French,
+  Brazilian Portuguese, Japanese and Simplified Chinese as well as English
+  (#15). It follows your system's language, and the menu at the top right
+  switches at any time. The translations were made by machine and may
+  contain mistakes; a link at the bottom of the window lets you report
+  one. Everything is built in, so nothing is downloaded.
+- **File type descriptions.** Hover over a file type, or reach it with the
+  keyboard, to see what it is, what it is good for and which extensions it
+  uses. This covers the types in the drop zone and the output formats,
+  including the ones in a file's own settings.
 - **Checksums.** Each release now includes a `SHA256SUMS.txt` file for
   verifying the installers.
 - **Choose the install folder on Windows.** Setup now asks where to put
@@ -52,6 +62,9 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
   tried to download a spellcheck dictionary from Google at launch on
   Windows and Linux. No image data was involved, but LocalPix should not
   use the network on its own, so spellcheck there is now off.
+- **Settings the desktop app forgot.** The theme, filename template and
+  maximum file size went back to their defaults every time the app was
+  opened. They are now remembered.
 
 ### Security
 

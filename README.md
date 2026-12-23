@@ -60,13 +60,15 @@ Intel Macs and Windows ARM aren't in the default release but can be built from s
 ## How to use it
 
 1. **Drag images** into the drop zone, or click to browse.
-2. **Pick an output format** from the row of buttons (alphabetical: AVIF, BMP, GIF, ICO, JPEG, JPEG XL, PNG, TIFF, WebP).
+2. **Pick an output format** from the row of buttons (alphabetical: AVIF, BMP, GIF, ICO, JPEG, JPEG XL, PNG, TIFF, WebP). Hover over any file type to see what it is good for.
 3. **Tweak quality, effort, or other options** if you want — defaults are sensible for everyday use.
 4. **Click Convert** on a file row or **Convert All** for a batch.
 
 Converted files land in `~/Documents/LocalPix/` by default. Click **Change…** next to the output folder to pick somewhere else; LocalPix remembers your choice between launches.
 
 **Max file size** — the slider under the drop zone caps how large a file can be added (default **250 MB**, up to 2 GB or no limit). Files are held in memory while they convert, so a cap keeps one giant file from slowing down or freezing the app on machines with less RAM; anything over the cap is skipped at drop time. Hover the **?** next to the label for the short version.
+
+**Language** — LocalPix comes in English, German, Spanish, French, Brazilian Portuguese, Japanese and Simplified Chinese. It follows your system's language; the menu at the top right switches at any time. Everything except English is machine translated and hasn't been checked by a native speaker, so there may be mistakes. If you spot one, please [report it](https://github.com/zingiber96/LocalPix/issues/new) or [fix it](#translating).
 
 ## Checking for updates
 
@@ -197,7 +199,9 @@ LocalPix/
 │   └── preload.js         # contextBridge → window.localpix IPC API
 ├── public/
 │   ├── index.html         # Single-file frontend (vanilla JS, no build)
-│   └── animation-core.js  # Animation headers and timing, shared with the server
+│   ├── animation-core.js  # Animation headers and timing, shared with the server
+│   ├── i18n.js            # Language list and text lookup, shared with Electron
+│   └── i18n/              # One JSON file per translation
 ├── assets/                # Runtime icon variants (light/dark)
 ├── build/                 # Build-time icon source files
 ├── CHANGELOG.md
@@ -253,6 +257,18 @@ For testing the build pipeline without creating a release, use the **workflow_di
 3. Add a `<button>` to the segmented selector and an `<option>` to the hidden `<select>` (kept in sync alphabetically).
 
 That's it — the endpoint logic, dispatch, and per-file UI all flow from these three additions.
+
+### Translating
+
+Translations are plain JSON files in `public/i18n/`, with the English text on the left and the translation on the right.
+
+1. Copy `public/i18n/es.json` to `public/i18n/<code>.json` (`it.json`, `pt-PT.json`, …) and translate the right-hand side.
+2. Add the code and the language's own name to `LANGUAGES` in `public/i18n.js`.
+3. Run `node test/i18n.cjs`. It catches lost `{placeholders}` and lists anything not translated yet, which the app shows in English.
+
+If you speak one of the languages and have checked the whole file, take its code off `MACHINE_TRANSLATED` in `public/i18n.js`. That removes the "Machine translation" note from the footer for that language.
+
+When you add interface text, wrap it in `t('…')` (or `tn('{n} file', '{n} files', n)` when it counts something), or mark it with `data-i18n` in the HTML. The same test then lists it as needing a translation.
 
 ### Dependencies
 
