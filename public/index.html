@@ -1570,14 +1570,14 @@
         <em>Drop images</em> here, or <em>click to browse</em>
       </div>
       <div class="drop-formats">
-        JPEG · PNG · WebP · AVIF · GIF · HEIF/HEIC · TIFF · BMP · SVG · PSD · PDF · JPEG 2000 · EXR
+        JPEG · PNG · WebP · AVIF · GIF · HEIF/HEIC · TIFF · BMP · SVG · PSD · PDF · JPEG 2000 · EXR · RAW
       </div>
       <div class="drop-privacy">
         Everything stays on your machine.
       </div>
     </div>
     <input type="file" id="file-input" multiple
-      accept=".jpg,.jpeg,.png,.webp,.avif,.gif,.heic,.heif,.heics,.heifs,.tif,.tiff,.bmp,.svg,.psd,.pdf,.jxl,.jp2,.j2k,.jpf,.jpx,.exr,application/pdf,image/*" />
+      accept=".jpg,.jpeg,.png,.webp,.avif,.gif,.heic,.heif,.heics,.heifs,.tif,.tiff,.bmp,.svg,.psd,.pdf,.jxl,.jp2,.j2k,.jpf,.jpx,.exr,.dng,.cr2,.cr3,.crw,.nef,.nrw,.arw,.sr2,.srf,.raf,.rw2,.rwl,.orf,.pef,.srw,.3fr,.fff,.iiq,.mos,.mrw,.dcr,.kdc,.erf,.mef,application/pdf,image/*" />
 
     <!-- Max file size (v1.5). Uploads buffer fully in server memory, so huge
          files can stall modest machines — the slider caps what gets accepted.
@@ -1945,11 +1945,24 @@
     return out;
   }
 
+  // Camera RAW extensions — keep in step with lib/raw.js and the file input.
+  const RAW_EXTS = new Set([
+    '.dng', '.cr2', '.cr3', '.crw', '.nef', '.nrw', '.arw', '.sr2', '.srf',
+    '.raf', '.rw2', '.rwl', '.orf', '.pef', '.srw', '.3fr', '.fff', '.iiq',
+    '.mos', '.mrw', '.dcr', '.kdc', '.erf', '.mef',
+  ]);
+
+  // Source kinds an <img> can't show: no thumbnail and no manual crop.
+  const KINDS_WITHOUT_PREVIEW = new Set(
+    ['psd', 'heif', 'tiff', 'bmp', 'pdf', 'jp2', 'exr', 'raw']
+  );
+
   // Source-kind detection mirrors the server's detectSourceKind() so the UI
   // can show the right warnings without round-tripping.
   function detectSourceKind(file) {
     const ext = ('.' + (file.name.split('.').pop() || '')).toLowerCase();
     const m = (file.type || '').toLowerCase();
+    if (RAW_EXTS.has(ext)) return 'raw';
     if (ext === '.pdf' || m === 'application/pdf') return 'pdf';
     if (ext === '.psd' || m.includes('photoshop')) return 'psd';
     if (['.heic', '.heif', '.heics', '.heifs'].includes(ext) ||
@@ -2511,10 +2524,8 @@
     if (!entry) return;
     const wrap = entry.rowEl.querySelector('.thumb-wrap');
 
-    // Browsers can't render PSD / HEIF / PDF natively in an <img> → show a
-    // labelled placeholder.
-    const browserSupportsThumb = !['psd', 'heif', 'tiff', 'bmp', 'pdf', 'jp2', 'exr'].includes(kind);
-    if (!browserSupportsThumb) {
+    // Show a labelled placeholder for formats an <img> can't render.
+    if (KINDS_WITHOUT_PREVIEW.has(kind)) {
       const placeholder = document.createElement('div');
       placeholder.className = 'thumb-placeholder';
       placeholder.textContent = kind.toUpperCase();
@@ -2566,6 +2577,9 @@
       }
       if (kind === 'exr' && effective.targetFormat !== 'exr') {
         notices.push('EXR input is high-dynamic-range; it will be tone-mapped to standard range for this output format.');
+      }
+      if (kind === 'raw') {
+        notices.push('RAW input: developed with the camera’s white balance. The result can look a little different from the camera’s own JPEG.');
       }
       if (entry.anim) {
         const note = describeAnimationOutcome(entry, effective);
@@ -4227,7 +4241,7 @@
     // renders only in drawer instances where previewEntry is provided.
     let cropBtn = null, cropBoxReadout = null, cropClearBtn = null, cropManualRow = null;
     if (previewEntry) {
-      const canPreview = !['psd', 'heif', 'tiff', 'bmp', 'pdf', 'jp2', 'exr'].includes(previewEntry.kind);
+      const canPreview = !KINDS_WITHOUT_PREVIEW.has(previewEntry.kind);
       cropBtn = el('button', {
         type: 'button', class: 'btn btn-secondary btn-sm', text: 'Crop…',
         disabled: !canPreview,

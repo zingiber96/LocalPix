@@ -20,7 +20,7 @@ Convert between JPEG, PNG, WebP, AVIF, JPEG XL, JPEG 2000, OpenEXR, GIF, TIFF, B
 - **It's local.** Your images never leave your computer. No upload, no account, no telemetry.
 - **It's free and open source.** Use it for personal or commercial work; no subscriptions, no watermarks.
 - **It's fast.** Native image processing — typical conversions are done in milliseconds.
-- **It supports the formats you actually have.** Read 13 formats including iPhone HEIC, Photoshop PSD, SVG, PDF, JPEG 2000, and OpenEXR. Write 11, including modern ones like AVIF and JPEG XL.
+- **It supports the formats you actually have.** Read 14 formats including camera RAW, iPhone HEIC, Photoshop PSD, SVG, PDF, JPEG 2000, and OpenEXR. Write 11, including modern ones like AVIF and JPEG XL.
 - **It keeps animations moving.** Convert between animated GIF, WebP, and AVIF, or save the frames as separate images.
 - **It handles batches.** Drop a whole folder, convert everything at once. Per-format quality controls, privacy controls, a max-file-size cap, custom output folder.
 - **Updates on your terms.** A manual **Check for updates** button in the footer — one anonymous version check when you click it, never in the background.
@@ -76,7 +76,7 @@ LocalPix never checks for updates on its own — that would be a network call yo
 
 ### Inputs (formats LocalPix can read)
 
-JPEG · PNG · WebP · AVIF · GIF · **HEIF/HEIC** · TIFF · BMP · **SVG** · **PSD** · **PDF** · **JPEG 2000** · **OpenEXR**
+JPEG · PNG · WebP · AVIF · GIF · **HEIF/HEIC** · TIFF · BMP · **SVG** · **PSD** · **PDF** · **JPEG 2000** · **OpenEXR** · **camera RAW**
 
 PDF input renders one page per conversion (pick the page with the **PDF page
 to convert** field that appears when a PDF is in the list). Pages are
@@ -84,6 +84,10 @@ rasterised at 192 dpi via [MuPDF](https://mupdf.com/), fully offline.
 
 Animated GIF, WebP, and AVIF files are read with all their frames. See
 [Animated images](#animated-images).
+
+Camera RAW covers DNG (including iPhone ProRAW), Canon CR2/CR3/CRW, Nikon
+NEF/NRW, Sony ARW/SR2/SRF, Fujifilm RAF, Panasonic RW2, Olympus ORF, Pentax
+PEF, and more. See [the FAQ](#faq) for what to expect.
 
 ### Outputs (formats LocalPix can save as)
 
@@ -143,7 +147,7 @@ LocalPix avoids all of that.
 Yes — open the **Transforms** section in the app (collapsed by default; click the chevron). You can resize (max dimension, percentage, or exact dimensions), rotate in 90° increments, flip horizontally or vertically, crop to a fixed aspect ratio (1:1, 4:3, 3:2, 16:9, or custom), and choose a resampling kernel. Transforms apply in a fixed order — crop → orient → resize — so the result is predictable. Global transforms apply to every file; the pencil button on a file row opens per-file settings (format, options, and transforms) that override the globals for just that file.
 
 **Can I crop to an exact region instead of an aspect ratio?**
-Yes — open a file's per-file settings (pencil button) and click **Crop…** in the Transforms section. Drag to select the region (corner/edge handles, optional aspect lock, live pixel readout); the selection is stored in source pixels and applied before any rotation or resize. Manual crop needs a format the browser can preview (not PSD/HEIF/TIFF/BMP/PDF).
+Yes — open a file's per-file settings (pencil button) and click **Crop…** in the Transforms section. Drag to select the region (corner/edge handles, optional aspect lock, live pixel readout); the selection is stored in source pixels and applied before any rotation or resize. Manual crop needs a format the browser can preview (not PSD/HEIF/TIFF/BMP/PDF/RAW).
 
 **Can I convert an animated GIF to WebP or AVIF?**
 Yes, and back again. Pick the output format and convert as usual; the animation is kept by default. See [Animated images](#animated-images) for the frame rate, loop, and frame options.
@@ -151,8 +155,11 @@ Yes, and back again. Pick the output format and convert as usual; the animation 
 **Can I control how output files are named?**
 Yes — the **Filename** field next to the output folder takes a template with tokens: `{name}` (original name), `{format}`, `{width}`, `{height}`, `{date}`, and `{n}` (auto-incrementing counter). For example `{name}-{width}x{height}` produces `photo-1920x1080.webp`. Leave it empty to keep the original filename.
 
-**Will it support [RAW camera files / other format]?**
-PDF input landed in v1.4 (rendered by MuPDF, one page per conversion). RAW input (DNG, CR2, NEF, ARW, etc.) was investigated for v1.2 — magick-wasm accepts the files but only extracts the small embedded preview thumbnail, not the full demosaiced sensor data, so it's deferred until a real RAW decoder (libraw-wasm or similar) lands in a future version. See [CHANGELOG.md](CHANGELOG.md) and [Issues](../../issues) for current status.
+**How does it handle camera RAW files?**
+LocalPix develops the full sensor data, not the small preview inside the file. It uses the camera's white balance and any lens corrections stored in the file, so the result is close to the camera's own JPEG but not identical; brightness and contrast can differ. Output is 8 bits per channel in sRGB. There are no exposure or color controls, so use a RAW editor when you need those. If a file comes from a camera LocalPix can't read yet, the conversion stops with a message; please [open an issue](../../issues) with the camera model.
+
+**Will it support [other format]?**
+See [ROADMAP.md](ROADMAP.md) and [Issues](../../issues) for what's planned.
 
 **What's new in this version?**
 See [CHANGELOG.md](CHANGELOG.md).
@@ -181,6 +188,7 @@ LocalPix/
 ├── lib/
 │   ├── magick.js          # Lazy-init wrapper around magick-wasm
 │   ├── pdf.js             # PDF page rendering (MuPDF)
+│   ├── raw.js             # Camera RAW decoding (flashraw)
 │   ├── animation.js       # Reads and writes animated GIF, WebP and AVIF
 │   ├── avif-worker.js     # Worker thread for animated AVIF
 │   └── avis.js            # Animated AVIF file wrapper
@@ -267,6 +275,7 @@ That's it — the endpoint logic, dispatch, and per-file UI all flow from these 
 | `multer` | Multipart upload handling |
 | `sharp` | Native image processing for the hot path |
 | `@imagemagick/magick-wasm` | WASM ImageMagick for the long-tail formats |
+| `flashraw` | WASM decoder for camera RAW files |
 
 ### Contributing
 

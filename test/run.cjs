@@ -18,6 +18,8 @@
 //   9. Animated GIF/WebP/AVIF keep their frames, timing, loop count and
 //      transparency; frame rate, frame skip and extraction do what they say;
 //      and requests that don't ask for animation behave as before v1.5
+//  10. Camera RAW decodes at full size, upright and in the right colours, to
+//      every format; metadata is kept only on request; bad files fail cleanly
 //
 // Run:  npm test   (or: node test/run.cjs)
 // Exits non-zero if anything fails, so CI can gate on it.
@@ -30,6 +32,7 @@ process.env.LOCALPIX_OUTPUT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'localpi
 
 const sharp = require('sharp');
 const { startServer } = require('../server.js');
+const { buildDng } = require('./raw-sample.cjs');
 const { parseAnimation, planFrames } = require('../public/animation-core.js');
 const { decodeSequence } = require('../lib/magick.js');
 
@@ -317,6 +320,58 @@ const total = (list) => list.reduce((sum, n) => sum + n, 0);
       const bad = await convert(port, src.gif, 'bad.gif', MIME.gif, 'webp', { animation: '{' });
       check('malformed animation field → 400', bad.status === 400);
     }
+  }
+
+  // -- 10. Camera RAW -------------------------------------------------------
+  {
+    const dng = buildDng();
+    // Browsers have no MIME type for most RAW files, so send none.
+    const raw = (name, target, fields, bytes = dng) => convert(port, bytes, name, '', target, fields);
+    const colourAt = async (bytes, x, y) => {
+      const { data, info } = await sharp(bytes).raw().toBuffer({ resolveWithObject: true });
+      return [...data.subarray((y * info.width + x) * info.channels).subarray(0, 3)];
+    };
+    const isRed = ([r, g, b]) => r > 120 && g < r / 2 && b < r / 2;
+    const isBlue = ([r, g, b]) => b > 120 && r < b / 2 && g < b / 2;
+
+    const plain = await raw('photo.DNG', 'png');
+    const m = plain.bytes ? await sharp(plain.bytes).metadata() : {};
+    check('RAW decodes full size and upright', m.width === 64 && m.height === 96,
+      plain.json.error || `${m.width}x${m.height}`);
+    const [top, bottom] = [await colourAt(plain.bytes, 32, 20), await colourAt(plain.bytes, 32, 76)];
+    check('RAW colours are right', isRed(top) && isBlue(bottom), `${top} / ${bottom}`);
+    check('RAW metadata is stripped by default', !m.exif);
+
+    for (const fmt of ['avif', 'bmp', 'exr', 'gif', 'ico', 'jpeg', 'jp2', 'jxl', 'tiff', 'webp']) {
+      const r = await raw('photo.dng', fmt);
+      check(`RAW → ${fmt}`, r.status === 200, r.json.error || '');
+    }
+
+    const kept = await raw('photo.dng', 'jpeg', { stripMetadata: 'false' });
+    const mk = await sharp(kept.bytes).metadata();
+    const exif = mk.exif ? mk.exif.toString('latin1') : '';
+    check('RAW metadata is kept on request',
+      ['TestMake', 'TestModel', '2026:01:02 03:04:05'].every((s) => exif.includes(s)));
+    check('kept metadata does not turn the photo again', (mk.orientation || 1) === 1, `${mk.orientation}`);
+
+    const cropped = await raw('photo.dng', 'png',
+      { transforms: JSON.stringify({ crop: { box: { left: 0, top: 48, width: 64, height: 48 } } }) });
+    const mc = await sharp(cropped.bytes).metadata();
+    check('RAW crops in upright space', mc.width === 64 && mc.height === 48
+      && isBlue(await colourAt(cropped.bytes, 32, 28)));
+
+    const several = await Promise.all([1, 2, 3].map(() => raw('photo.dng', 'webp')));
+    check('RAW requests at the same time', several.every((r) => r.status === 200));
+
+    // The tables come last in this file, so cut the pixels short by pointing
+    // the strip past the end instead of dropping bytes.
+    const short = Buffer.from(dng);
+    const entry = short.indexOf(Buffer.from([0x11, 0x01, 4, 0, 1, 0, 0, 0, 8, 0, 0, 0]));
+    short.writeUInt32LE(dng.length - 1000, entry + 8);
+    const cut = await raw('cut.dng', 'png', {}, short);
+    check('truncated RAW fails cleanly', cut.status === 500 && /damaged or incomplete/.test(cut.json.error), cut.json.error);
+    const junk = await raw('junk.nef', 'png', {}, Buffer.alloc(5000, 7));
+    check('non-RAW file with a RAW name fails cleanly', junk.status === 500 && /not a camera RAW/.test(junk.json.error), junk.json.error);
   }
 
   server.close();

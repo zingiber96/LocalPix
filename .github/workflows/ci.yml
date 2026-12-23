@@ -12,9 +12,9 @@
 # server and checks conversion invariants against committed fixtures,
 # including the WebP byte-identical guarantee.
 #
-# Runs on Linux (cheapest runner minutes) since this is just a code-shape
-# check. Sharp's @img/sharp-linux-x64 native binding is fetched automatically
-# by npm ci on Ubuntu, and magick-wasm is pure WebAssembly.
+# The code-shape checks run on Linux only (cheapest runner minutes). The
+# regression suite also runs on macOS and Windows, which the app ships for.
+# npm ci fetches sharp's native binding for each platform automatically.
 
 name: CI
 
@@ -62,6 +62,7 @@ jobs:
           node --check electron/main.js
           node --check electron/preload.js
           node --check lib/magick.js
+          node --check lib/raw.js
 
       - name: Smoke import modules
         # Loading server.js and lib/magick.js exercises every require() and
@@ -75,4 +76,29 @@ jobs:
         # test/run.cjs boots the real server on an ephemeral port and checks
         # the invariants that have bitten us before — most importantly the
         # WebP byte-identical guarantee against a committed reference pair.
+        run: npm test
+
+  # The app ships for macOS and Windows, and the decoders' worker threads and
+  # file paths behave differently there, so run the suite on both.
+  platforms:
+    name: Test on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Regression suite
         run: npm test
