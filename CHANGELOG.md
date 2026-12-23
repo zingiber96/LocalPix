@@ -5,6 +5,14 @@ All notable changes to LocalPix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project loosely follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+
+- **Dependencies.** Updated the build-time packages `tar`,
+  `cross-spawn`, `minimatch`, `node-gyp` and `semver` to close the 22
+  open Dependabot alerts.
+
 ## [1.4.3] — 2026-10-27
 
 ### Added
