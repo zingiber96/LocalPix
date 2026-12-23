@@ -1338,6 +1338,79 @@
       gap: 14px 24px;
     }
 
+    /* --- Animation ------------------------------------------------------ */
+
+    /* Heading that starts the animation block in an options panel */
+    .option-group-label {
+      grid-column: 1 / -1;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text);
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .btn-icon.btn-preview:hover,
+    .btn-icon.btn-preview.is-open {
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    /* In-row player and extracted-frame links — span all grid columns */
+    .anim-preview,
+    .frame-files {
+      grid-column: 1 / -1;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      margin-top: 8px;
+    }
+    .btn-preview[hidden],
+    .anim-info:empty,
+    .anim-preview[hidden],
+    .frame-files:empty { display: none; }
+
+    .anim-stage {
+      display: grid;
+      place-items: center;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      /* Checkerboard, so transparent areas read as transparent */
+      background: repeating-conic-gradient(var(--surface-2) 0 25%, var(--surface) 0 50%) 0 0 / 16px 16px;
+    }
+    .anim-stage canvas,
+    .anim-stage img {
+      display: block;
+      max-width: 100%;
+      max-height: 260px;
+    }
+
+    .anim-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .anim-controls .btn-icon { color: var(--text); flex-shrink: 0; }
+    .anim-controls .btn-icon:hover { color: var(--accent); background: var(--accent-soft); }
+    .anim-readout {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .anim-views { margin-bottom: 10px; }
+    .anim-views[hidden], .anim-controls[hidden] { display: none; }
+
+    .frame-files {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      max-height: 118px;
+      overflow-y: auto;
+    }
+    .frame-files .download-link { font-size: 11px; padding: 3px 7px; }
+
     /* --- Manual crop modal --------------------------------------------- */
 
     .crop-backdrop {
@@ -1705,6 +1778,8 @@
 
 </div>
 
+<!-- Animation header parsing and frame timing; the server uses the same file. -->
+<script src="animation-core.js"></script>
 <script>
   // ---------------------------------------------------------------------------
   // Options config — drives the rendered options panel for each target format.
@@ -1764,8 +1839,6 @@
       hint: 'GIF supports up to 256 colors. Photos may look posterized.',
       fields: [
         { key: 'colors', type: 'slider', min: 2, max: 256, def: 256, label: 'Colors' },
-        { key: 'loop', type: 'number', def: 0, min: 0,
-          label: 'Loop count (0 = infinite)' },
       ],
     },
     tiff: {
@@ -1812,6 +1885,66 @@
     },
   };
 
+  // ---------------------------------------------------------------------------
+  // Animation options (v1.5) — shown under any format's own options when an
+  // animated file is in the list.
+  //
+  // They live in opts.anim, apart from the encoder options, and travel in
+  // their own `animation` request field. That field is only sent for animated
+  // files, so a still image makes exactly the request it always has.
+  // ---------------------------------------------------------------------------
+  const canHoldAnimation = (format) => LocalPixAnimation.ANIMATED_FORMATS.includes(format);
+
+  const ANIMATION_DEFAULTS = (format) => ({
+    mode: canHoldAnimation(format) ? 'keep' : 'first',
+    loop: 'source',
+    plays: 3,
+    fps: '0',
+    every: '1',
+  });
+
+  function animationFields(format) {
+    const notFirst = (a) => a.mode !== 'first';
+    return [
+      { key: 'mode', type: 'select', label: 'Animated files',
+        opts: [
+          ...(canHoldAnimation(format) ? [{ value: 'keep', label: 'Keep the animation' }] : []),
+          { value: 'first', label: 'First frame only' },
+          { value: 'frames', label: 'Save frames as separate files' },
+        ] },
+      { key: 'fps', type: 'select', label: 'Max frame rate', showIf: notFirst,
+        opts: [
+          { value: '0', label: 'Same as source' },
+          ...[30, 25, 20, 15, 12, 10, 8, 5, 2, 1].map((n) => ({ value: String(n), label: `${n} fps` })),
+        ] },
+      { key: 'every', type: 'select', label: 'Frames to keep', showIf: notFirst,
+        opts: [
+          { value: '1', label: 'Every frame' },
+          { value: '2', label: 'Every 2nd frame' },
+          { value: '3', label: 'Every 3rd frame' },
+          ...[4, 5, 10, 25].map((n) => ({ value: String(n), label: `Every ${n}th frame` })),
+        ] },
+      { key: 'loop', type: 'select', label: 'Loop', showIf: (a) => a.mode === 'keep',
+        opts: [
+          { value: 'source', label: 'Same as source' },
+          { value: 'forever', label: 'Forever' },
+          { value: 'count', label: 'Set number of plays' },
+        ] },
+      { key: 'plays', type: 'number', min: 1, def: 3, label: 'Times to play',
+        showIf: (a) => a.mode === 'keep' && a.loop === 'count' },
+    ];
+  }
+
+  // The server's `animation` field for these options, or null for "first
+  // frame only", which is what the server does when the field is absent.
+  function animationPayload(a) {
+    if (!a || a.mode === 'first') return null;
+    const out = { mode: a.mode, fps: Number(a.fps) || 0, every: Number(a.every) || 1 };
+    if (a.mode === 'keep' && a.loop === 'forever') out.loop = 0;
+    if (a.mode === 'keep' && a.loop === 'count') out.loop = Math.max(1, Math.trunc(Number(a.plays)) || 1);
+    return out;
+  }
+
   // Source-kind detection mirrors the server's detectSourceKind() so the UI
   // can show the right warnings without round-tripping.
   function detectSourceKind(file) {
@@ -1840,7 +1973,8 @@
     ['png', 'webp', 'gif', 'svg', 'tiff', 'psd', 'heif', 'avif', 'jxl', 'jp2', 'exr']
   );
 
-  // Per-file state. id -> { file, kind, rowEl, state, naturalW, naturalH }.
+  // Per-file state. id -> { file, kind, rowEl, state, naturalW, naturalH, … }.
+  // For an animated file, `anim` is { frames, delays, loop, width, height }.
   const files = new Map();
   let nextId = 0;
 
@@ -2095,18 +2229,21 @@
     for (const f of conf.fields) {
       out[f.key] = Array.isArray(f.def) ? [...f.def] : f.def;
     }
+    out.anim = ANIMATION_DEFAULTS(format);
     return out;
   }
 
   // Thin wrapper — global panel always calls this zero-arg form so all the
   // existing call sites (setTargetFormat, refresh, etc.) stay unchanged.
   function renderOptions() {
-    buildOptionsPanel(optionsPanel, currentTarget, currentOpts, renderOptions);
+    const animated = [...files.values()].some((e) => e.anim);
+    buildOptionsPanel(optionsPanel, currentTarget, currentOpts, renderOptions, { animated });
   }
 
   // Parameterized core: renders format options into any container against any
   // opts object. Used by both the global panel and per-file drawers.
-  function buildOptionsPanel(container, format, opts, onUpdate) {
+  // `animated` adds the animation options.
+  function buildOptionsPanel(container, format, opts, onUpdate, { animated = false } = {}) {
     const conf = FORMAT_OPTIONS[format];
     container.replaceChildren();
     if (!conf) return;
@@ -2132,6 +2269,15 @@
       hint.className = 'option-hint';
       hint.textContent = conf.hint;
       container.appendChild(hint);
+    }
+
+    if (animated) {
+      const onAnimationChange = () => { onUpdate(); refreshFileNotices(); };
+      container.appendChild(el('div', { class: 'option-group-label', text: 'Animation' }));
+      for (const f of animationFields(format)) {
+        if (f.showIf && !f.showIf(opts.anim)) continue;
+        container.appendChild(renderField(f, opts.anim, onAnimationChange));
+      }
     }
 
     // Restart fade-in animation on every re-render (only meaningful on the
@@ -2290,6 +2436,7 @@
       fileList.appendChild(rowEl);
       generateThumb(id, file, kind);
       if (kind === 'pdf') probePdfInfo(id);
+      if (canHoldAnimation(kind)) files.get(id).animReady = detectAnimation(id);
     }
     refresh();
   }
@@ -2318,6 +2465,7 @@
         el('div', { class: 'file-name', title: file.name, text: file.name }),
         el('div', { class: 'file-meta' },
           el('span', { class: 'kind-label', text: kind.toUpperCase() }),
+          el('span', { class: 'anim-info' }),
           el('span', { class: 'sep', text: '·' }),
           el('span', { class: 'original-size', text: formatSize(file.size) }),
           el('span', { class: 'result-info' }),
@@ -2328,6 +2476,12 @@
       el('div', { class: 'file-actions' },
         el('div', { class: 'spinner' }),
         el('span', { class: 'download-wrap' }),
+        el('button',
+          { class: 'btn-icon btn-preview', 'aria-label': 'Preview animation', 'aria-expanded': 'false',
+            title: 'Preview animation', hidden: true,
+            onclick: () => toggleAnimationPreview(id) },
+          playIcon(),
+        ),
         el('button',
           { class: 'btn-icon btn-customize', 'aria-label': 'Customize settings for this file',
             onclick: () => toggleFileDrawer(id) },
@@ -2344,6 +2498,8 @@
           closeIcon,
         ),
       ),
+      el('div', { class: 'frame-files' }),
+      el('div', { class: 'anim-preview', hidden: true }),
       drawer,
     );
 
@@ -2411,8 +2567,9 @@
       if (kind === 'exr' && effective.targetFormat !== 'exr') {
         notices.push('EXR input is high-dynamic-range; it will be tone-mapped to standard range for this output format.');
       }
-      if ((kind === 'gif' || kind === 'webp') && effective.targetFormat !== kind) {
-        notices.push('Animated sources are flattened to the first frame in v1.');
+      if (entry.anim) {
+        const note = describeAnimationOutcome(entry, effective);
+        if (note) notices.push(note);
       }
       const txDescription = entry.override
         ? describeActiveTransforms(entry.override.transforms)
@@ -2422,7 +2579,280 @@
       }
 
       slot.replaceChildren(...notices.map((n) => el('span', { text: '• ' + n })));
+      if (entry.preview) entry.preview.refresh();
     }
+  }
+
+  // --- Animated files ---------------------------------------------------------
+  // Frame count and timing come from the file's own headers, read here in the
+  // page, so rows can describe an animation without a trip to the server.
+  async function detectAnimation(id) {
+    const entry = files.get(id);
+    try {
+      const head = new Uint8Array(await entry.file.slice(0, 256).arrayBuffer());
+      if (!LocalPixAnimation.mayBeAnimated(head, entry.kind)) return;
+      const bytes = new Uint8Array(await entry.file.arrayBuffer());
+      entry.anim = LocalPixAnimation.parseAnimation(bytes, entry.kind);
+    } catch (e) { /* unreadable here — treat it as a still */ }
+    if (!entry.anim || !files.has(id)) return;
+
+    const seconds = entry.anim.delays.reduce((sum, d) => sum + d, 0) / 1000;
+    entry.rowEl.querySelector('.anim-info').replaceChildren(
+      el('span', { class: 'sep', text: '· ' }),
+      `${entry.anim.frames} frames, ${seconds.toFixed(1)} s`,
+    );
+    entry.rowEl.querySelector('.btn-preview').hidden = false;
+    refresh();
+  }
+
+  // Which frames a file will keep under these settings, and for how long each
+  // shows. Null when only the first frame is wanted. Same code the server runs.
+  function plannedFrames(entry, settings) {
+    const request = animationPayload(settings.opts.anim);
+    if (!request) return null;
+    return LocalPixAnimation.planFrames(entry.anim.delays, {
+      ...request,
+      target: request.mode === 'keep' ? settings.targetFormat : undefined,
+    });
+  }
+
+  // One-line notice about what will happen to an animated file, or '' when
+  // it simply stays as it is.
+  function describeAnimationOutcome(entry, settings) {
+    const plan = plannedFrames(entry, settings);
+    if (!plan) return 'Animated source: only the first frame will be converted.';
+    const { frames, width, height } = entry.anim;
+    const kept = plan.index.length;
+    const share = kept < frames ? `${kept} of ${frames}` : `${frames}`;
+    if (settings.opts.anim.mode === 'frames') return `${share} frames will be saved as separate files.`;
+    const parts = [];
+    if (kept < frames) parts.push(`${share} frames will be kept. The length stays the same.`);
+    if (settings.targetFormat === 'avif' && width * height * kept > 20e6) {
+      parts.push('Animated AVIF is slow to encode. Fewer frames or a smaller size will speed it up.');
+    }
+    return parts.join(' ');
+  }
+
+  function toggleAnimationPreview(id) {
+    const entry = files.get(id);
+    if (!entry || !entry.anim) return;
+    if (entry.preview) entry.preview.close();
+    else entry.preview = openAnimationPreview(entry);
+  }
+
+  // Open a file's frames for random access. Null where the browser has no
+  // ImageDecoder (Safari); the preview then falls back to a plain <img>.
+  async function openFrames(blob, kind) {
+    const type = `image/${kind}`;
+    if (!window.ImageDecoder || !(await ImageDecoder.isTypeSupported(type))) return null;
+    const decoder = new ImageDecoder({ data: await blob.arrayBuffer(), type, preferAnimation: true });
+    await Promise.all([decoder.tracks.ready, decoder.completed]);
+    return decoder;
+  }
+
+  // The in-row player. Shows the original, the frames the current settings
+  // would keep, and the converted file once there is one. Resize, crop and
+  // the like only show in the converted file.
+  function openAnimationPreview(entry) {
+    const host = entry.rowEl.querySelector('.anim-preview');
+    const toggleBtn = entry.rowEl.querySelector('.btn-preview');
+
+    const views = el('div', { class: 'transforms-segmented anim-views', role: 'radiogroup', 'aria-label': 'Preview' });
+    const stage = el('div', { class: 'anim-stage' });
+    const canvas = el('canvas');
+    const playBtn = el('button', { type: 'button', class: 'btn-icon', onclick: () => (playing ? pause() : play()) });
+    const scrub = el('input', { type: 'range', min: 0, value: 0, 'aria-label': 'Frame',
+      oninput: () => { pause(); seek(Number(scrub.value)); } });
+    const readout = el('span', { class: 'anim-readout' });
+    const controls = el('div', { class: 'anim-controls' }, playBtn, scrub, readout);
+    host.replaceChildren(views, stage, controls);
+    host.hidden = false;
+    toggleBtn.classList.add('is-open');
+    toggleBtn.setAttribute('aria-expanded', 'true');
+
+    let view = 'original';
+    let shown = '';        // key of what is loaded, so refresh() can skip no-ops
+    let decoder = null;
+    let decoderKey = '';   // 'original' or the converted file's name
+    let imgUrl = null;
+    let plan = null;       // { index, delay } being played
+    let at = 0;            // position within the plan
+    let playing = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let run = 0;           // bumped to cancel whatever is in flight
+
+    function setPlaying(on) {
+      playing = on;
+      playBtn.replaceChildren(on ? pauseIcon() : playIcon());
+      playBtn.setAttribute('aria-label', on ? 'Pause' : 'Play');
+    }
+
+    async function decodeFrame(k) {
+      const { image } = await decoder.decode({ frameIndex: plan.index[k] });
+      return image;
+    }
+
+    function paint(image, k) {
+      if (canvas.width !== image.displayWidth || canvas.height !== image.displayHeight) {
+        canvas.width = image.displayWidth;
+        canvas.height = image.displayHeight;
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0);
+      image.close();
+      at = k;
+      scrub.value = String(k);
+      scrub.setAttribute('aria-valuetext', `Frame ${k + 1} of ${plan.index.length}`);
+      const seconds = plan.delay.slice(0, k).reduce((sum, d) => sum + d, 0) / 1000;
+      readout.textContent = `${k + 1} / ${plan.index.length} · ${seconds.toFixed(2)} s`;
+    }
+
+    async function seek(k) {
+      const mine = ++run;
+      const image = await decodeFrame(k).catch(fail);
+      if (!image) return;
+      if (mine === run) paint(image, k);
+      else image.close();
+    }
+
+    async function play() {
+      const mine = ++run;
+      setPlaying(true);
+      let due = performance.now();
+      while (mine === run) {
+        due += plan.delay[at];
+        const next = (at + 1) % plan.index.length;
+        const image = await decodeFrame(next).catch(fail);
+        if (!image) return;
+        await new Promise((r) => setTimeout(r, Math.max(0, due - performance.now())));
+        if (mine !== run) { image.close(); return; }
+        paint(image, next);
+        // Fell well behind (a background tab, say): carry on from now rather
+        // than racing through the missed frames.
+        if (performance.now() - due > 250) due = performance.now();
+      }
+    }
+
+    function pause() {
+      run++;
+      setPlaying(false);
+    }
+
+    function fail() {
+      run++;
+      if (decoder) decoder.close();
+      decoder = null;
+      controls.hidden = true;
+      stage.replaceChildren(el('span', { class: 'anim-readout', text: 'This file can’t be previewed here.' }));
+    }
+
+    function freeSource() {
+      if (decoder) decoder.close();
+      if (imgUrl) URL.revokeObjectURL(imgUrl);
+      decoder = null;
+      imgUrl = null;
+      decoderKey = '';
+    }
+
+    // Load whatever the current view needs, then draw and play it.
+    async function load(settings) {
+      const mine = ++run;
+      const converted = view === 'converted' ? entry.convertedAnimation : null;
+      const key = converted ? converted.name : 'original';
+      try {
+        let delays = entry.anim.delays;
+        if (key !== decoderKey || converted) {
+          const blob = converted
+            ? await (await fetch('/api/download/' + encodeURIComponent(converted.name))).blob()
+            : entry.file;
+          const kind = converted ? converted.kind : entry.kind;
+          const opened = await openFrames(blob, kind);
+          const info = converted
+            ? LocalPixAnimation.parseAnimation(new Uint8Array(await blob.arrayBuffer()), kind)
+            : entry.anim;
+          if (mine !== run) { if (opened) opened.close(); return; }
+          freeSource();
+          decoder = opened;
+          decoderKey = key;
+          // An "animation" of one kept frame has no timing to read.
+          delays = info ? info.delays : [100];
+          if (!decoder) {
+            imgUrl = URL.createObjectURL(blob);
+            stage.replaceChildren(el('img', { src: imgUrl, alt: 'Animation preview' }));
+          }
+        }
+        controls.hidden = !decoder;
+        if (!decoder) return;
+        stage.replaceChildren(canvas);
+        plan = view === 'planned'
+          ? plannedFrames(entry, settings)
+          : { index: delays.map((_, i) => i), delay: delays };
+        scrub.max = String(plan.index.length - 1);
+        at = Math.min(at, plan.index.length - 1);
+        await seek(at);
+        if (playing && decoder && run === mine + 1) play();
+      } catch (e) {
+        if (mine === run) fail();
+      }
+    }
+
+    // Called whenever settings or results change. Rebuilds the view buttons
+    // and reloads only if what's on screen is affected.
+    function refreshPreview() {
+      const settings = getEffectiveSettings(entry);
+      const planned = plannedFrames(entry, settings);
+      const drops = !!planned && planned.index.length < entry.anim.frames && !!window.ImageDecoder;
+      const plannedKey = drops ? planned.index.join() : '';
+      const options = [
+        ['original', 'Original'],
+        ...(drops ? [['planned', 'Chosen frames']] : []),
+        ...(entry.convertedAnimation ? [['converted', 'Converted file']] : []),
+      ];
+
+      // Show the effect of a new frame choice as soon as it is made.
+      if (drops && plannedKey !== refreshPreview.plannedKey) view = 'planned';
+      refreshPreview.plannedKey = plannedKey;
+      if (!options.some(([value]) => value === view)) view = 'original';
+
+      views.hidden = options.length < 2;
+      views.replaceChildren(...options.map(([value, label]) => el('button', {
+        type: 'button', role: 'radio', text: label,
+        class: 'transforms-seg-btn' + (value === view ? ' active' : ''),
+        'aria-checked': String(value === view),
+        onclick: () => { view = value; refreshPreview(); },
+      })));
+
+      const next = view === 'planned' ? `planned:${plannedKey}`
+        : view === 'converted' ? `converted:${entry.convertedAnimation.name}` : view;
+      if (next === shown) return;
+      shown = next;
+      load(settings);
+    }
+
+    setPlaying(playing);
+    refreshPreview();
+
+    return {
+      refresh: refreshPreview,
+      close() {
+        run++;
+        freeSource();
+        host.replaceChildren();
+        host.hidden = true;
+        toggleBtn.classList.remove('is-open');
+        toggleBtn.setAttribute('aria-expanded', 'false');
+        entry.preview = null;
+      },
+    };
+  }
+
+  function playIcon() {
+    return svgEl('svg', { viewBox: '0 0 16 16', fill: 'currentColor' },
+      svgEl('path', { d: 'M4.5 2.8v10.4a.6.6 0 0 0 .92.5l8-5.2a.6.6 0 0 0 0-1l-8-5.2a.6.6 0 0 0-.92.5z' }));
+  }
+  function pauseIcon() {
+    return svgEl('svg', { viewBox: '0 0 16 16', fill: 'currentColor' },
+      svgEl('path', { d: 'M4 3h3v10H4zM9 3h3v10H9z' }));
   }
 
   // Compose a short human-readable summary of the active transforms, used
@@ -2544,7 +2974,7 @@
     // Rebuild only the options panel. Does NOT call updateRowOverrideUI —
     // that would re-enter buildDrawerContent for open drawers and recurse.
     function rebuildOpts() {
-      buildOptionsPanel(optsPanel, override.target, override.opts, rebuildOpts);
+      buildOptionsPanel(optsPanel, override.target, override.opts, rebuildOpts, { animated: !!entry.anim });
     }
 
     // Refresh the override-bar badge text without triggering a drawer rebuild.
@@ -2587,6 +3017,7 @@
           });
           rebuildOpts();
           refreshBadge();
+          refreshFileNotices();
         },
       }));
     }
@@ -2665,7 +3096,10 @@
     const formData = new FormData();
     formData.append('image', entry.file);
     formData.append('targetFormat', settings.targetFormat);
-    formData.append('options', JSON.stringify(settings.opts));
+    const { anim, ...encoderOpts } = settings.opts;
+    formData.append('options', JSON.stringify(encoderOpts));
+    const animation = entry.anim ? animationPayload(anim) : null;
+    if (animation) formData.append('animation', JSON.stringify(animation));
     if (entry.kind === 'svg') {
       formData.append('inputDensity', svgDensity.value);
     }
@@ -2730,6 +3164,8 @@
     const convertBtn = row.querySelector('.convert-btn');
     convertBtn.disabled = true;
 
+    // Know whether the file is animated before deciding how to convert it.
+    await entry.animReady;
     const settings = getEffectiveSettings(entry);
 
     try {
@@ -2756,8 +3192,23 @@
       const totalSize = results.reduce((s, d) => s + d.convertedSize, 0);
       entry.convertedSize = totalSize;
       row.className = 'file-row done';
+      // Lets an open preview offer the converted file next to the original.
+      entry.convertedAnimation = results[0].frameCount
+        ? { name: results[0].convertedName, kind: settings.targetFormat }
+        : null;
+      const frameFiles = results[0].files || [];
+      row.querySelector('.frame-files').replaceChildren(
+        ...frameFiles.map((f, i) => downloadLinkFor(f, String(i + 1))));
 
-      if (results.length > 1) {
+      if (frameFiles.length) {
+        row.querySelector('.result-info').replaceChildren(
+          el('span', { class: 'arrow', text: '→' }),
+          ` ${frameFiles.length} file${frameFiles.length === 1 ? '' : 's'} `,
+          el('span', { class: 'sep', text: '·' }),
+          ' ' + formatSize(totalSize),
+        );
+        row.querySelector('.download-wrap').replaceChildren();
+      } else if (results.length > 1) {
         row.querySelector('.result-info').replaceChildren(
           el('span', { class: 'arrow', text: '→' }),
           ` ${results.length} pages `,
@@ -2889,12 +3340,14 @@
   function removeFile(id) {
     const entry = files.get(id);
     if (!entry) return;
+    if (entry.preview) entry.preview.close();
     entry.rowEl.remove();
     files.delete(id);
     refresh();
   }
 
   function clearAll() {
+    for (const entry of files.values()) if (entry.preview) entry.preview.close();
     fileList.replaceChildren();
     files.clear();
     refresh();
@@ -3210,6 +3663,7 @@
       // Layer the preset's opts over fresh defaults so presets saved by a
       // version with different fields still produce a complete opts object.
       currentOpts = { ...defaultsFor(p.target), ...JSON.parse(JSON.stringify(p.opts || {})) };
+      currentOpts.anim = { ...ANIMATION_DEFAULTS(p.target), ...currentOpts.anim };
       if (typeof currentOpts.background === 'string') {
         currentBackground = currentOpts.background;
       }

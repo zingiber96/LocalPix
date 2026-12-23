@@ -15,6 +15,9 @@
 //   7. EXIF-rotated sources crop identically to their upright twins
 //      (the v1.4.3 auto-orient fix)
 //   8. /api/config reports the package.json version
+//   9. Animated GIF/WebP/AVIF keep their frames, timing, loop count and
+//      transparency; frame rate, frame skip and extraction do what they say;
+//      and requests that don't ask for animation behave as before v1.5
 //
 // Run:  npm test   (or: node test/run.cjs)
 // Exits non-zero if anything fails, so CI can gate on it.
@@ -27,6 +30,8 @@ process.env.LOCALPIX_OUTPUT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'localpi
 
 const sharp = require('sharp');
 const { startServer } = require('../server.js');
+const { parseAnimation, planFrames } = require('../public/animation-core.js');
+const { decodeSequence } = require('../lib/magick.js');
 
 const FIXTURES = path.join(__dirname, 'fixtures');
 
@@ -63,6 +68,57 @@ async function meanAbsDiff(a, b) {
   for (let i = 0; i < A.data.length; i++) sum += Math.abs(A.data[i] - B.data[i]);
   return sum / A.data.length;
 }
+
+// An animation of a red square stepping right over a transparent background,
+// as sharp's raw input. Frames before `opaqueUntil` get a solid background.
+const RED = [224, 32, 64, 255];
+function squareFrames({ width, height, count, step, opaqueUntil = 0 }) {
+  const data = Buffer.alloc(width * height * 4 * count);
+  for (let f = 0; f < count; f++) {
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const at = ((f * height + y) * width + x) * 4;
+        const left = (f * step) % (width - 16);
+        if (y >= 8 && y < 24 && x >= left && x < left + 16) data.set(RED, at);
+        else if (f < opaqueUntil) data.set([20, 60, 200, 255], at);
+      }
+    }
+  }
+  return sharp(data, { raw: { width, height: height * count, channels: 4, pageHeight: height } });
+}
+
+// Every frame of an animation as RGBA buffers, plus its header facts.
+async function readBack(bytes, kind) {
+  const info = parseAnimation(bytes, kind);
+  if (!info) return { frames: [], delays: [], loop: null };
+  let frames;
+  if (kind === 'avif') {
+    frames = (await decodeSequence(bytes, 0, info.frames)).frames;
+  } else {
+    const data = await sharp(bytes, { animated: true }).ensureAlpha().raw().toBuffer();
+    const size = data.length / info.frames;
+    frames = Array.from({ length: info.frames }, (_, i) => data.subarray(i * size, (i + 1) * size));
+  }
+  return { ...info, frames };
+}
+
+// Worst mean difference over frame pairs. Colour under fully transparent
+// pixels is ignored; encoders are free to change it.
+function worstFrameDiff(got, want) {
+  if (got.length !== want.length) return Infinity;
+  return Math.max(...got.map((a, i) => {
+    const b = want[i];
+    if (a.length !== b.length) return Infinity;
+    let sum = 0;
+    for (let p = 0; p < a.length; p += 4) {
+      sum += Math.abs(a[p + 3] - b[p + 3]);
+      if (b[p + 3]) for (let c = 0; c < 3; c++) sum += Math.abs(a[p + c] - b[p + c]);
+    }
+    return sum / a.length;
+  }));
+}
+
+const total = (list) => list.reduce((sum, n) => sum + n, 0);
 
 (async () => {
   const { port, server } = await startServer(0);
@@ -150,6 +206,117 @@ async function meanAbsDiff(a, b) {
     const cfg = await (await fetch(`http://127.0.0.1:${port}/api/config`)).json();
     const pkg = require('../package.json');
     check('config.version matches package.json', cfg.version === pkg.version, cfg.version);
+  }
+
+  // -- 9. Animation ----------------------------------------------------------
+  {
+    const MIME = { gif: 'image/gif', webp: 'image/webp', avif: 'image/avif' };
+    const keep = (extra) => ({ animation: JSON.stringify({ mode: 'keep', ...extra }) });
+    const delays = Array.from({ length: 12 }, (_, i) => (i % 2 ? 80 : 120));
+    const scene = squareFrames({ width: 81, height: 45, count: 12, step: 5 }); // odd size on purpose
+    const src = {
+      gif: await scene.clone().gif({ delay: delays, loop: 3 }).toBuffer(),
+      webp: await scene.clone().webp({ delay: delays, loop: 3, lossless: true }).toBuffer(),
+    };
+    const want = (await readBack(src.webp, 'webp')).frames;
+
+    // Header parsing agrees with sharp where sharp can read the file.
+    for (const kind of ['gif', 'webp']) {
+      const ours = parseAnimation(src[kind], kind);
+      const theirs = await sharp(src[kind], { animated: true }).metadata();
+      check(`${kind} header parse matches sharp`,
+        ours.frames === theirs.pages && ours.loop === theirs.loop
+          && String(ours.delays) === String(theirs.delay),
+        `${ours.frames} frames, loop ${ours.loop}`);
+    }
+
+    // Every pairing keeps frames, timing, loop count and transparency. The
+    // AVIF source is the GIF → AVIF result, so it covers reading ours back.
+    src.avif = (await convert(port, src.gif, 'a.gif', MIME.gif, 'avif', keep())).bytes;
+    for (const from of ['gif', 'webp', 'avif']) {
+      for (const to of ['gif', 'webp', 'avif']) {
+        const r = await convert(port, src[from], `rt.${from}`, MIME[from], to, keep());
+        const got = r.bytes ? await readBack(r.bytes, to) : { frames: [] };
+        const diff = worstFrameDiff(got.frames, want);
+        check(`animated ${from} → ${to}`,
+          r.status === 200 && diff < 4 && String(got.delays) === String(delays) && got.loop === 3,
+          `${got.frames.length} frames, loop ${got.loop}, worst frame diff ${diff.toFixed(2)}`);
+      }
+    }
+
+    // Long enough to be encoded in several segments and joined, with
+    // transparency starting partway through.
+    {
+      const long = squareFrames({ width: 48, height: 32, count: 70, step: 1, opaqueUntil: 50 });
+      const gif = await long.gif({ delay: Array(70).fill(40) }).toBuffer();
+      const r = await convert(port, gif, 'long.gif', MIME.gif, 'avif', keep());
+      const got = await readBack(r.bytes, 'avif');
+      const diff = worstFrameDiff(got.frames, (await readBack(gif, 'gif')).frames);
+      check('segmented AVIF joins cleanly', diff < 4 && got.loop === 0,
+        `${got.frames.length} frames, worst frame diff ${diff.toFixed(2)}`);
+    }
+
+    // Options.
+    {
+      const r = await convert(port, src.gif, 'fps.gif', MIME.gif, 'webp', keep({ fps: 5 }));
+      const got = await readBack(r.bytes, 'webp');
+      check('fps limit drops frames, keeps length',
+        got.frames.length === 6 && total(got.delays) === total(delays),
+        `${got.frames.length} frames, ${total(got.delays)} ms`);
+      const r2 = await convert(port, src.gif, 'every.gif', MIME.gif, 'gif', keep({ every: 3, loop: 0 }));
+      const got2 = await readBack(r2.bytes, 'gif');
+      check('frame skip + loop override',
+        worstFrameDiff(got2.frames, want.filter((_, i) => i % 3 === 0)) < 1
+          && total(got2.delays) === total(delays) && got2.loop === 0,
+        `${got2.frames.length} frames, loop ${got2.loop}`);
+      const plan = planFrames(Array(60).fill(1000 / 60), { target: 'gif' });
+      check('60 fps source fits GIF timing',
+        total(plan.delay) === 1000 && plan.delay.every((d) => d >= 20 && d % 10 === 0),
+        `${plan.index.length} frames, ${total(plan.delay)} ms`);
+    }
+
+    // Transforms reach every frame and match what a still gets.
+    {
+      const transforms = JSON.stringify({ rotate: 90, flip: { horizontal: true },
+        crop: { aspect: '1:1' }, resize: { mode: 'percentage', percentage: 50 } });
+      const anim = await convert(port, src.webp, 'tx.webp', MIME.webp, 'webp', { ...keep(), transforms });
+      const still = await convert(port, src.webp, 'tx.webp', MIME.webp, 'webp', { transforms });
+      const got = await readBack(anim.bytes, 'webp');
+      const first = await sharp(still.bytes).ensureAlpha().raw().toBuffer();
+      check('transforms on an animation match a still',
+        got.frames.length === 12 && worstFrameDiff([got.frames[0]], [first]) < 1,
+        `${got.width}x${got.height}`);
+    }
+
+    // Frame extraction, including keeping a second run's files together.
+    {
+      const frames = { animation: JSON.stringify({ mode: 'frames', every: 4 }) };
+      const r = await convert(port, src.avif, 'ex.avif', MIME.avif, 'png', frames);
+      const names = r.json.files.map((f) => f.convertedName).join();
+      const second = await sharp(path.join(process.env.LOCALPIX_OUTPUT_DIR, 'ex-f002.png'))
+        .ensureAlpha().raw().toBuffer();
+      check('frame extraction', names === 'ex-f001.png,ex-f002.png,ex-f003.png'
+        && worstFrameDiff([second], [want[4]]) < 4, names);
+      const again = await convert(port, src.avif, 'ex.avif', MIME.avif, 'png', frames);
+      check('repeat extraction gets its own names',
+        again.json.files.every((f, i) => new RegExp(`^ex_\\d+-f00${i + 1}\\.png$`).test(f.convertedName)));
+    }
+
+    // Without the field nothing changes: first frame, same bytes as the
+    // plain still pipeline. An animated AVIF used to fail here outright.
+    {
+      const flat = await convert(port, src.gif, 'flat.gif', MIME.gif, 'webp');
+      const plain = await sharp(src.gif)
+        .webp({ quality: 80, lossless: false, effort: 4, alphaQuality: 100 }).toBuffer();
+      check('no animation field → first frame, unchanged bytes', flat.bytes.equals(plain));
+      const avif = await convert(port, src.avif, 'flat.avif', MIME.avif, 'png');
+      const m = avif.bytes ? await sharp(avif.bytes).metadata() : {};
+      check('animated AVIF → still first frame', m.width === 81 && m.height === 45, `${m.width}x${m.height}`);
+      const still = await convert(port, refIn, 'ref.png', 'image/png', 'webp', keep());
+      check('animation field ignored for stills (byte-identical)', still.bytes.equals(refOut));
+      const bad = await convert(port, src.gif, 'bad.gif', MIME.gif, 'webp', { animation: '{' });
+      check('malformed animation field → 400', bad.status === 400);
+    }
   }
 
   server.close();
