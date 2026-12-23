@@ -9,12 +9,12 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Checksums.** Each release now includes a `SHA256SUMS.txt` file for
+  verifying the installers.
 - **Choose the install folder on Windows.** Setup now asks where to put
   LocalPix, so it can go on another drive (#14). The app always gets a
   folder of its own, and upgrading or uninstalling only removes files the
   app installed.
-- **Checksums.** Each release now includes a `SHA256SUMS.txt` file for
-  verifying the installers.
 
 ### Security
 
