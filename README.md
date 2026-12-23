@@ -21,6 +21,7 @@ Convert between JPEG, PNG, WebP, AVIF, JPEG XL, JPEG 2000, OpenEXR, GIF, TIFF, B
 - **It's free and open source.** Use it for personal or commercial work; no subscriptions, no watermarks.
 - **It's fast.** Native image processing — typical conversions are done in milliseconds.
 - **It supports the formats you actually have.** Read 13 formats including iPhone HEIC, Photoshop PSD, SVG, PDF, JPEG 2000, and OpenEXR. Write 11, including modern ones like AVIF and JPEG XL.
+- **It keeps animations moving.** Convert between animated GIF, WebP, and AVIF, or save the frames as separate images.
 - **It handles batches.** Drop a whole folder, convert everything at once. Per-format quality controls, privacy controls, a max-file-size cap, custom output folder.
 - **Updates on your terms.** A manual **Check for updates** button in the footer — one anonymous version check when you click it, never in the background.
 
@@ -81,9 +82,26 @@ PDF input renders one page per conversion (pick the page with the **PDF page
 to convert** field that appears when a PDF is in the list). Pages are
 rasterised at 192 dpi via [MuPDF](https://mupdf.com/), fully offline.
 
+Animated GIF, WebP, and AVIF files are read with all their frames. See
+[Animated images](#animated-images).
+
 ### Outputs (formats LocalPix can save as)
 
 JPEG · PNG · WebP · AVIF · **JPEG XL** · **JPEG 2000** · **OpenEXR** · GIF · TIFF · BMP · ICO
+
+## Animated images
+
+GIF, WebP, and AVIF can all hold an animation, and LocalPix converts between them with the timing, loop count, and transparency intact. When an animated file is in the list, an **Animation** group appears under the format options:
+
+- **Animated files** — keep the animation, convert only the first frame, or save the frames as separate files (`name-f001.png`, `name-f002.png`, …) in any output format.
+- **Max frame rate** and **Frames to keep** — drop frames to make a smaller file. The animation still runs for the same length of time.
+- **Loop** — same as the source, forever, or a set number of plays.
+
+The play button on a file row opens a preview of the original, the frames your settings would keep, and the converted file. Formats that can't hold an animation, such as JPEG and PNG, use the first frame unless you choose to save the frames.
+
+Animated AVIF makes small files but is slow to encode. Small clips take seconds; long or large ones can take minutes. Fewer frames or a smaller size will speed it up. GIF stops at 50 frames per second, so a faster source loses some frames when saved as GIF.
+
+Turning **Strip metadata** off has no effect on animated AVIF, or on animations that are resized, cropped or have frames dropped. Those are rebuilt frame by frame, without the original metadata.
 
 ## Privacy controls
 
@@ -127,6 +145,9 @@ Yes — open the **Transforms** section in the app (collapsed by default; click 
 **Can I crop to an exact region instead of an aspect ratio?**
 Yes — open a file's per-file settings (pencil button) and click **Crop…** in the Transforms section. Drag to select the region (corner/edge handles, optional aspect lock, live pixel readout); the selection is stored in source pixels and applied before any rotation or resize. Manual crop needs a format the browser can preview (not PSD/HEIF/TIFF/BMP/PDF).
 
+**Can I convert an animated GIF to WebP or AVIF?**
+Yes, and back again. Pick the output format and convert as usual; the animation is kept by default. See [Animated images](#animated-images) for the frame rate, loop, and frame options.
+
 **Can I control how output files are named?**
 Yes — the **Filename** field next to the output folder takes a template with tokens: `{name}` (original name), `{format}`, `{width}`, `{height}`, `{date}`, and `{n}` (auto-incrementing counter). For example `{name}-{width}x{height}` produces `photo-1920x1080.webp`. Leave it empty to keep the original filename.
 
@@ -157,12 +178,18 @@ Adding a new format is one dispatch table entry per side (server + frontend conf
 ```
 LocalPix/
 ├── server.js              # Express server + ENCODERS dispatch table
-├── lib/magick.js          # Lazy-init wrapper around magick-wasm
+├── lib/
+│   ├── magick.js          # Lazy-init wrapper around magick-wasm
+│   ├── pdf.js             # PDF page rendering (MuPDF)
+│   ├── animation.js       # Reads and writes animated GIF, WebP and AVIF
+│   ├── avif-worker.js     # Worker thread for animated AVIF
+│   └── avis.js            # Animated AVIF file wrapper
 ├── electron/
 │   ├── main.js            # Electron main: window, menus, folder picker, dock-icon swap
 │   └── preload.js         # contextBridge → window.localpix IPC API
 ├── public/
-│   └── index.html         # Single-file frontend (vanilla JS, no build)
+│   ├── index.html         # Single-file frontend (vanilla JS, no build)
+│   └── animation-core.js  # Animation headers and timing, shared with the server
 ├── assets/                # Runtime icon variants (light/dark)
 ├── build/                 # Build-time icon source files
 ├── CHANGELOG.md
