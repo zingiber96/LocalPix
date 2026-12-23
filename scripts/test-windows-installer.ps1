@@ -89,7 +89,8 @@ function Save-Screenshot([string] $name) {
 # Click through the setup screens. $Dir is typed into the folder page.
 # Returns the folder the page offered before we changed it.
 function Install-WithWizard([string] $Dir, [string] $shot) {
-  $NEXT = 1; $FOLDER = 1019; $RUN_APP = 1203
+  # Control ids. PowerShell ignores case in names, so $NEXT and $next would clash.
+  $idNext = 1; $idFolder = 1019; $idRunApp = 1203
   $offered = $null
   $p = Start-Process $Installer -PassThru
   $deadline = (Get-Date).AddMinutes(2)
@@ -104,10 +105,10 @@ function Install-WithWizard([string] $Dir, [string] $shot) {
     if ($dlg -eq [IntPtr]::Zero) { continue }
     $page = [Win]::Describe($dlg)
     if ($page -ne $seen) { Write-Host "  page: $page"; $seen = $page }
-    $next = [Win]::Control($dlg, $NEXT)
+    $next = [Win]::Control($dlg, $idNext)
     if ($next -eq [IntPtr]::Zero) { continue }   # copying files
-    $folder = [Win]::Control($dlg, $FOLDER)
-    $run = [Win]::Control($dlg, $RUN_APP)
+    $folder = [Win]::Control($dlg, $idFolder)
+    $run = [Win]::Control($dlg, $idRunApp)
     if ($folder -ne [IntPtr]::Zero) {
       if ($null -eq $offered) { $offered = [Win]::Text($folder) }
       if ($Dir) { [Win]::SetText($folder, $Dir) }
@@ -118,7 +119,7 @@ function Install-WithWizard([string] $Dir, [string] $shot) {
     } else {
       Save-Screenshot "$shot-other"
     }
-    [Win]::Press($dlg, $NEXT)
+    [Win]::Press($dlg, $idNext)
   }
   return $offered
 }
