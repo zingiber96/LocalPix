@@ -37,6 +37,10 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
   switches at any time. The translations were made by machine and may
   contain mistakes; a link at the bottom of the window lets you report
   one. Everything is built in, so nothing is downloaded.
+- **File type descriptions.** Hover over a file type, or reach it with the
+  keyboard, to see what it is, what it is good for and which extensions it
+  uses. This covers the types in the drop zone and the output formats,
+  including the ones in a file's own settings.
 - **Checksums.** Each release now includes a `SHA256SUMS.txt` file for
   verifying the installers.
 - **Choose the install folder on Windows.** Setup now asks where to put
