@@ -823,14 +823,14 @@ function createApp() {
   //
   // Reads outputDir at call time, not at app-creation time, so changes via
   // setOutputDir() take effect on the next request without a restart.
-  function pathInOutputDir(name) {
-    const dir = path.resolve(outputDir);
+  function pathInOutputDir(name, folder = outputDir) {
+    const dir = path.resolve(folder);
     const full = path.resolve(dir, path.basename(String(name)));
     return full !== dir && path.dirname(full) === dir ? full : null;
   }
 
-  function resolveOutputPath(baseName) {
-    const candidate = pathInOutputDir(baseName);
+  function resolveOutputPath(baseName, folder) {
+    const candidate = pathInOutputDir(baseName, folder);
     if (!candidate) throw new Error('Invalid output filename');
     if (!fs.existsSync(candidate)) return candidate;
     const { dir, name, ext } = path.parse(candidate);
@@ -845,6 +845,7 @@ function createApp() {
     const transform = transforms ? (p) => applyTransforms(p, transforms) : null;
     const digits = Math.max(3, String(index.length).length);
     const suffix = (n) => `-f${String(n).padStart(digits, '0')}`;
+    const folder = outputDir; // one folder for the whole set, even if it changes meanwhile
 
     const written = [];
     let stem = null;
@@ -857,10 +858,10 @@ function createApp() {
           // If these names are taken, move the whole set to a new stem, so
           // two runs don't end up interleaved.
           const taken = index.some((_, i) =>
-            fs.existsSync(path.join(path.resolve(outputDir), path.basename(`${stem}${suffix(i + 1)}.${encoder.ext}`))));
+            fs.existsSync(path.join(path.resolve(folder), path.basename(`${stem}${suffix(i + 1)}.${encoder.ext}`))));
           if (taken) stem = `${stem}_${Date.now()}`;
         }
-        const outputPath = resolveOutputPath(`${stem}${suffix(written.length + 1)}.${encoder.ext}`);
+        const outputPath = resolveOutputPath(`${stem}${suffix(written.length + 1)}.${encoder.ext}`, folder);
         fs.writeFileSync(outputPath, buffer);
         written.push({ path: outputPath, size: buffer.length });
       }

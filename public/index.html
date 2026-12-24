@@ -2785,7 +2785,7 @@
       fileList.appendChild(rowEl);
       generateThumb(id, file, kind);
       if (kind === 'pdf') probePdfInfo(id);
-      if (canHoldAnimation(kind)) files.get(id).animReady = detectAnimation(id);
+      if (canHoldAnimation(kind)) files.get(id).animReady = detectAnimationInTurn(id);
     }
     refresh();
   }
@@ -2934,8 +2934,18 @@
   // --- Animated files ---------------------------------------------------------
   // Frame count and timing come from the file's own headers, read here in the
   // page, so rows can describe an animation without a trip to the server.
+  //
+  // Counting a GIF's frames takes the whole file, so files wait their turn:
+  // read all at once, a folder of large ones could fill the memory.
+  let detections = Promise.resolve();
+  function detectAnimationInTurn(id) {
+    detections = detections.catch(() => {}).then(() => detectAnimation(id));
+    return detections;
+  }
+
   async function detectAnimation(id) {
     const entry = files.get(id);
+    if (!entry) return; // removed while it waited
     try {
       const head = new Uint8Array(await entry.file.slice(0, 256).arrayBuffer());
       if (!LocalPixAnimation.mayBeAnimated(head, entry.kind)) return;

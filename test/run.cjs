@@ -306,6 +306,21 @@ const total = (list) => list.reduce((sum, n) => sum + n, 0);
       const again = await convert(port, src.avif, 'ex.avif', MIME.avif, 'png', frames);
       check('repeat extraction gets its own names',
         again.json.files.every((f, i) => new RegExp(`^ex_\\d+-f00${i + 1}\\.png$`).test(f.convertedName)));
+
+      // Choose another output folder as soon as the first frame is saved.
+      const home = process.env.LOCALPIX_OUTPUT_DIR;
+      const other = fs.mkdtempSync(path.join(os.tmpdir(), 'localpix-test-'));
+      const write = fs.writeFileSync;
+      fs.writeFileSync = (...args) => {
+        fs.writeFileSync = write;
+        write(...args);
+        setOutputDir(other);
+      };
+      const moved = await convert(port, src.gif, 'moved.gif', MIME.gif, 'png', frames);
+      setOutputDir(home);
+      check('changing the output folder does not split a set of frames',
+        moved.json.files.length === 3 && fs.readdirSync(other).length === 0
+          && moved.json.files.every((f) => fs.existsSync(path.join(home, f.convertedName))));
     }
 
     // Without the field nothing changes: first frame, same bytes as the
@@ -351,6 +366,10 @@ const total = (list) => list.reduce((sum, n) => sum + n, 0);
       const huge = await convert(port, vast, 'huge.webp', MIME.webp, 'webp', keep());
       check('animation with oversized frames is refused', huge.status === 500 && /too large/.test(huge.json.error),
         huge.json.error);
+      const enlarged = await convert(port, src.gif, 'enlarged.gif', MIME.gif, 'avif',
+        { ...keep(), transforms: JSON.stringify({ resize: { mode: 'exact', width: 9000, height: 9000 } }) });
+      check('enlarging frames past that size is refused too', enlarged.status === 500 && /too large/.test(enlarged.json.error),
+        enlarged.json.error);
 
       const ftypEnd = src.avif.readUInt32BE(0);
       const withEmptyBoxes = (n) => Buffer.concat([src.avif.subarray(0, ftypEnd),
