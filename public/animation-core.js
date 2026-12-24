@@ -30,13 +30,21 @@
   const UNSET_DELAY_MAX_MS = 10;
   const UNSET_DELAY_MS = 100;
 
-  // How finely each output format can store a delay, and the shortest delay
-  // that players honour. GIF counts in hundredths of a second.
+  // How finely each output format can store a delay, the shortest delay that
+  // players honour, and the longest that can be written (sharp takes at most
+  // 65535 ms). GIF counts in hundredths of a second.
   const TARGET_TIMING = {
-    gif: { tick: 10, minDelay: 20 },
-    webp: { tick: 1, minDelay: 11 },
-    avif: { tick: 1, minDelay: 11 },
+    gif: { tick: 10, minDelay: 20, maxDelay: 65530 },
+    webp: { tick: 1, minDelay: 11, maxDelay: 65535 },
+    avif: { tick: 1, minDelay: 11, maxDelay: Infinity },
   };
+
+  // The most plays an animation can ask for, short of forever.
+  const MAX_LOOP = 65535;
+
+  // Real files have a handful of boxes side by side. The limit keeps one made
+  // of millions of empty boxes from filling the memory.
+  const MAX_BOXES = 1000;
 
   const fourcc = (b, at) => String.fromCharCode(b[at], b[at + 1], b[at + 2], b[at + 3]);
   const u16le = (b, at) => b[at] | (b[at + 1] << 8);
@@ -77,7 +85,7 @@
           const app = fourcc(b, at + 3) + fourcc(b, at + 7);
           const isLoop = (app === 'NETSCAPE' || app === 'ANIMEXTS') && b[at + 14] === 3 && b[at + 15] === 1;
           // The stored value counts repeats after the first play; 0 is forever.
-          if (isLoop) loop = u16le(b, at + 16) === 0 ? 0 : u16le(b, at + 16) + 1;
+          if (isLoop) loop = u16le(b, at + 16) === 0 ? 0 : Math.min(u16le(b, at + 16) + 1, MAX_LOOP);
         }
         at = skipBlocks(at + 2);
       } else if (marker === 0x2c) {
@@ -117,7 +125,7 @@
   function readBoxes(b, from, to) {
     const boxes = [];
     let at = from;
-    while (at + 8 <= to) {
+    while (at + 8 <= to && boxes.length < MAX_BOXES) {
       let size = u32be(b, at);
       let header = 8;
       if (size === 1) {
@@ -185,7 +193,7 @@
         const total = wide ? u64be(b, tkhd.start + 28) : u32be(b, tkhd.start + 20);
         const plays = segment > 0 ? Math.ceil(total / segment) : 0;
         const unbounded = !wide && total === 0xffffffff;
-        loop = unbounded || plays > 65535 ? 0 : plays;
+        loop = unbounded || plays > MAX_LOOP ? 0 : plays;
       }
     }
     // Track width and height are the last two fields, as 16.16 fixed point.
@@ -237,7 +245,7 @@
    * @returns {{ index: number[], delay: number[] }}
    */
   function planFrames(delays, { every = 1, fps = 0, target } = {}) {
-    const { tick, minDelay } = TARGET_TIMING[target] || { tick: 0, minDelay: 0 };
+    const { tick, minDelay, maxDelay } = TARGET_TIMING[target] || { tick: 0, minDelay: 0, maxDelay: Infinity };
     const snap = (ms) => (tick ? Math.round(ms / tick) * tick : ms);
 
     const index = [];
@@ -265,7 +273,7 @@
     const end = snap(clock);
     const delay = starts.map((s, k) => {
       const next = k + 1 < starts.length ? starts[k + 1] : end;
-      return Math.max(next - s, minDelay);
+      return Math.min(Math.max(next - s, minDelay), maxDelay);
     });
     return { index, delay };
   }
