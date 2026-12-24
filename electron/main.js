@@ -273,7 +273,7 @@ function createWindow() {
     return { action: 'deny' };
   });
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith(`http://127.0.0.1:${serverInfo.port}`)) {
+    if (new URL(url).origin !== `http://127.0.0.1:${serverInfo.port}`) {
       event.preventDefault();
       if (/^https?:/i.test(url)) shell.openExternal(url);
     }
