@@ -52,12 +52,6 @@ env:
   # actions/cache works identically on macos and windows runners.
   ELECTRON_CACHE: ${{ github.workspace }}/.cache/electron
   ELECTRON_BUILDER_CACHE: ${{ github.workspace }}/.cache/electron-builder
-  # Force the JavaScript actions (checkout, cache, setup-node, upload-artifact)
-  # to use Node 24 instead of the deprecated Node 20 runtime. GitHub will make
-  # Node 24 the default on June 2nd, 2026; this opts us in early and silences
-  # the deprecation warning. Independent of the Node version used to run our
-  # build (that's controlled by setup-node's node-version input below).
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -82,16 +76,16 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
 
       - name: Cache Electron binaries
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             .cache/electron
@@ -134,7 +128,7 @@ jobs:
         run: npx electron-builder ${{ matrix.builder_args }} --publish never
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact_name }}
           path: ${{ matrix.artifact_glob }}
@@ -149,7 +143,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download installers
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
@@ -170,7 +164,7 @@ jobs:
           sha256sum --check --strict SHA256SUMS.txt
 
       - name: Upload SHA256SUMS.txt
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: checksums
           path: artifacts/SHA256SUMS.txt
@@ -189,10 +183,10 @@ jobs:
       contents: write   # required to create a release via softprops/action-gh-release
     steps:
       - name: Checkout (for CHANGELOG)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
@@ -220,7 +214,7 @@ jobs:
         run: ls -la artifacts/
 
       - name: Create draft release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           draft: true
           tag_name: ${{ github.ref_name }}
