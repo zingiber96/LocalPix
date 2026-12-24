@@ -812,32 +812,29 @@ function createApp() {
 
   app.use(express.static(path.join(__dirname, 'public')));
 
-  function resolveOutputPath(baseName) {
-    // Read outputDir at call time, not at app-creation time, so changes via
-    // setOutputDir() take effect on the next conversion without a restart.
-    //
-    // Defensive normalization: baseName originates from req.file.originalname
-    // (via path.parse(name).name upstream). Re-basename here strips any path
-    // components a single sanitization layer might miss (null bytes, mixed
-    // separators on different OSes, etc.) and then verify the resolved path
-    // actually lands inside outputDir before writing.
-    const safeName = path.basename(String(baseName));
-    if (!safeName || safeName === '.' || safeName === '..') {
-      throw new Error('Invalid output filename');
-    }
-    const outputDirAbs = path.resolve(outputDir);
-    const candidate = path.resolve(outputDirAbs, safeName);
-    if (
-      candidate !== outputDirAbs &&
-      !candidate.startsWith(outputDirAbs + path.sep)
-    ) {
-      throw new Error('Invalid output filename');
-    }
+  // Full path of a file directly inside the output folder, or null when the
+  // name would lead anywhere else.
+  //
+  // Names come from the upload or the URL. basename() strips any path
+  // components a single sanitization layer might miss (null bytes, mixed
+  // separators on different OSes, etc.); then check where the result lands.
+  // Compare folders rather than prefixes: a drive's root ("E:\") already
+  // ends in a separator.
+  //
+  // Reads outputDir at call time, not at app-creation time, so changes via
+  // setOutputDir() take effect on the next request without a restart.
+  function pathInOutputDir(name, folder = outputDir) {
+    const dir = path.resolve(folder);
+    const full = path.resolve(dir, path.basename(String(name)));
+    return full !== dir && path.dirname(full) === dir ? full : null;
+  }
+
+  function resolveOutputPath(baseName, folder) {
+    const candidate = pathInOutputDir(baseName, folder);
+    if (!candidate) throw new Error('Invalid output filename');
     if (!fs.existsSync(candidate)) return candidate;
-    const ts = Date.now();
-    const ext = path.extname(safeName);
-    const stem = path.basename(safeName, ext);
-    return path.join(outputDirAbs, `${stem}_${ts}${ext}`);
+    const { dir, name, ext } = path.parse(candidate);
+    return path.join(dir, `${name}_${Date.now()}${ext}`);
   }
 
   // Save chosen frames of an animation as separate files: name-f001.png,
@@ -848,6 +845,7 @@ function createApp() {
     const transform = transforms ? (p) => applyTransforms(p, transforms) : null;
     const digits = Math.max(3, String(index.length).length);
     const suffix = (n) => `-f${String(n).padStart(digits, '0')}`;
+    const folder = outputDir; // one folder for the whole set, even if it changes meanwhile
 
     const written = [];
     let stem = null;
@@ -860,10 +858,10 @@ function createApp() {
           // If these names are taken, move the whole set to a new stem, so
           // two runs don't end up interleaved.
           const taken = index.some((_, i) =>
-            fs.existsSync(path.join(path.resolve(outputDir), path.basename(`${stem}${suffix(i + 1)}.${encoder.ext}`))));
+            fs.existsSync(path.join(path.resolve(folder), path.basename(`${stem}${suffix(i + 1)}.${encoder.ext}`))));
           if (taken) stem = `${stem}_${Date.now()}`;
         }
-        const outputPath = resolveOutputPath(`${stem}${suffix(written.length + 1)}.${encoder.ext}`);
+        const outputPath = resolveOutputPath(`${stem}${suffix(written.length + 1)}.${encoder.ext}`, folder);
         fs.writeFileSync(outputPath, buffer);
         written.push({ path: outputPath, size: buffer.length });
       }
@@ -876,14 +874,13 @@ function createApp() {
   }
 
   // -- Rate limiters ----------------------------------------------------------
-  // The server binds to 127.0.0.1 only, so the actual threat surface is "a
-  // malicious local webpage that has discovered our loopback port and is
-  // flooding it." Permissive limits — set far above any legitimate human use
-  // but tight enough to neuter a runaway script. Standard headers so the
-  // frontend (or a future CLI) can read the rate state.
+  // A brake on a runaway local script, set above what a batch can reach. The
+  // page converts one file at a time, but a small photo or PDF page can take
+  // only a few hundredths of a second. Standard headers so the frontend (or a
+  // future CLI) can read the rate state.
   const convertLimiter = rateLimit({
     windowMs: 60 * 1000,   // 1 minute window
-    limit: 100,            // 100 conversions / minute / IP
+    limit: 6000,           // 100 conversions a second
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     message: { error: 'Too many conversion requests. Please slow down.' },
@@ -946,6 +943,9 @@ function createApp() {
       try {
         opts = JSON.parse(req.body.options);
       } catch (e) {
+        opts = null;
+      }
+      if (!opts || typeof opts !== 'object') {
         return res.status(400).json({ error: 'Invalid options JSON' });
       }
     }
@@ -1068,12 +1068,8 @@ function createApp() {
   });
 
   app.get('/api/download/:filename', downloadLimiter, (req, res) => {
-    // path.basename strips any path components from the request param.
-    // Belt-and-braces: verify the resolved path stays inside outputDir.
-    const filename = path.basename(req.params.filename);
-    const outputDirAbs = path.resolve(outputDir);
-    const filePath = path.resolve(outputDirAbs, filename);
-    if (!filePath.startsWith(outputDirAbs + path.sep)) {
+    const filePath = pathInOutputDir(req.params.filename);
+    if (!filePath) {
       return res.status(400).json({ error: 'Invalid filename.' });
     }
 
@@ -1081,7 +1077,7 @@ function createApp() {
       return res.status(404).json({ error: 'File not found.' });
     }
 
-    res.download(filePath, filename);
+    res.download(filePath, path.basename(filePath));
   });
 
   // JSON error handler — converts multer fileFilter rejections and the like

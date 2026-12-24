@@ -80,7 +80,8 @@ function resolveInitialOutputDir() {
   const cfg = readConfig();
   if (cfg.outputDir) {
     try {
-      fs.mkdirSync(cfg.outputDir, { recursive: true });
+      // Windows refuses to create a drive's root ("E:\"), even when it exists.
+      if (!fs.existsSync(cfg.outputDir)) fs.mkdirSync(cfg.outputDir, { recursive: true });
       fs.accessSync(cfg.outputDir, fs.constants.W_OK);
       return cfg.outputDir;
     } catch (e) {
@@ -273,7 +274,7 @@ function createWindow() {
     return { action: 'deny' };
   });
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith(`http://127.0.0.1:${serverInfo.port}`)) {
+    if (new URL(url).origin !== `http://127.0.0.1:${serverInfo.port}`) {
       event.preventDefault();
       if (/^https?:/i.test(url)) shell.openExternal(url);
     }

@@ -1956,6 +1956,7 @@
     'This RAW file is damaged or incomplete.',
     'This RAW file is too large to decode.',
     'There is not enough memory to decode this RAW file.',
+    'This RAW file could not be read.',
     'Animation frames are too large to process',
     '{count} frames at {size} is too much to rebuild at once. Try a smaller size, a lower frame rate or fewer frames.',
   ].map((text) => ({
@@ -2586,6 +2587,9 @@
   // `animated` adds the animation options.
   function buildOptionsPanel(container, format, opts, onUpdate, { animated = false } = {}) {
     const conf = FORMAT_OPTIONS[format];
+    const focusedField = container.contains(document.activeElement)
+      ? document.activeElement.closest('[data-field]')?.dataset.field
+      : null;
     container.replaceChildren();
     if (!conf) return;
 
@@ -2618,6 +2622,11 @@
       }
     }
 
+    // Changing an option rebuilds the panel. Keep the keyboard where it was.
+    if (focusedField) {
+      container.querySelector(`[data-field="${focusedField}"] :is(input, select)`)?.focus({ preventScroll: true });
+    }
+
     // Restart fade-in animation on every re-render (only meaningful on the
     // global panel; harmless on per-file panels that have no animation rule).
     container.style.animation = 'none';
@@ -2629,7 +2638,7 @@
   // onUpdate() is called when a checkbox/select changes and the caller needs
   // to re-evaluate show/hide rules (e.g. webp lossless hides quality slider).
   function renderField(f, opts, onUpdate) {
-    const wrap = el('div', { class: 'control-group' });
+    const wrap = el('div', { class: 'control-group', dataset: { field: f.key } });
 
     if (f.type === 'slider') {
       const val = opts[f.key] ?? f.def;
@@ -2776,7 +2785,7 @@
       fileList.appendChild(rowEl);
       generateThumb(id, file, kind);
       if (kind === 'pdf') probePdfInfo(id);
-      if (canHoldAnimation(kind)) files.get(id).animReady = detectAnimation(id);
+      if (canHoldAnimation(kind)) files.get(id).animReady = detectAnimationInTurn(id);
     }
     refresh();
   }
@@ -2925,8 +2934,18 @@
   // --- Animated files ---------------------------------------------------------
   // Frame count and timing come from the file's own headers, read here in the
   // page, so rows can describe an animation without a trip to the server.
+  //
+  // Counting a GIF's frames takes the whole file, so files wait their turn:
+  // read all at once, a folder of large ones could fill the memory.
+  let detections = Promise.resolve();
+  function detectAnimationInTurn(id) {
+    detections = detections.catch(() => {}).then(() => detectAnimation(id));
+    return detections;
+  }
+
   async function detectAnimation(id) {
     const entry = files.get(id);
+    if (!entry) return; // removed while it waited
     try {
       const head = new Uint8Array(await entry.file.slice(0, 256).arrayBuffer());
       if (!LocalPixAnimation.mayBeAnimated(head, entry.kind)) return;
@@ -3005,7 +3024,8 @@
     const views = el('div', { class: 'transforms-segmented anim-views', role: 'radiogroup', 'aria-label': t('Preview') });
     const stage = el('div', { class: 'anim-stage' });
     const canvas = el('canvas');
-    const playBtn = el('button', { type: 'button', class: 'btn-icon', onclick: () => (playing ? pause() : play()) });
+    const playBtn = el('button', { type: 'button', class: 'btn-icon',
+      onclick: () => { if (playing) pause(); else { setPlaying(true); play(); } } });
     const scrub = el('input', { type: 'range', min: 0, value: 0, 'aria-label': t('Frame'),
       oninput: () => { pause(); seek(Number(scrub.value)); } });
     const readout = el('span', { class: 'anim-readout' });
@@ -3023,7 +3043,11 @@
     let plan = null;       // { index, delay } being played
     let at = 0;            // position within the plan
     let playing = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let run = 0;           // bumped to cancel whatever is in flight
+    // Each is bumped to drop that kind of work if it is still under way.
+    let loadId = 0;
+    let seekId = 0;
+    let playId = 0;
+    let ready = false;     // plan and decoder belong to the current view
 
     function setPlaying(on) {
       playing = on;
@@ -3031,9 +3055,16 @@
       bindMessage(playBtn, 'aria-label', on ? t('Pause') : t('Play'));
     }
 
+    // One frame's pixels, or null. Closing the decoder to load another view
+    // also ends a decode still under way, which is not a failure to report.
     async function decodeFrame(k) {
-      const { image } = await decoder.decode({ frameIndex: plan.index[k] });
-      return image;
+      const from = decoder;
+      try {
+        return (await from.decode({ frameIndex: plan.index[k] })).image;
+      } catch (e) {
+        if (ready && from === decoder) fail();
+        return null;
+      }
     }
 
     function paint(image, k) {
@@ -3053,24 +3084,26 @@
     }
 
     async function seek(k) {
-      const mine = ++run;
-      const image = await decodeFrame(k).catch(fail);
+      if (!ready) return;
+      const mine = ++seekId;
+      const image = await decodeFrame(k);
       if (!image) return;
-      if (mine === run) paint(image, k);
+      if (mine === seekId) paint(image, k);
       else image.close();
     }
 
     async function play() {
-      const mine = ++run;
-      setPlaying(true);
+      if (!ready) return; // load() starts playing when it is done
+      const mine = ++playId;
+      seekId++;
       let due = performance.now();
-      while (mine === run) {
+      while (mine === playId) {
         due += plan.delay[at];
         const next = (at + 1) % plan.index.length;
-        const image = await decodeFrame(next).catch(fail);
+        const image = await decodeFrame(next);
         if (!image) return;
         await new Promise((r) => setTimeout(r, Math.max(0, due - performance.now())));
-        if (mine !== run) { image.close(); return; }
+        if (mine !== playId) { image.close(); return; }
         paint(image, next);
         // Fell well behind (a background tab, say): carry on from now rather
         // than racing through the missed frames.
@@ -3079,14 +3112,20 @@
     }
 
     function pause() {
-      run++;
+      playId++;
       setPlaying(false);
     }
 
+    function stopAll() {
+      loadId++;
+      seekId++;
+      playId++;
+      ready = false;
+    }
+
     function fail() {
-      run++;
-      if (decoder) decoder.close();
-      decoder = null;
+      stopAll();
+      freeSource();
       controls.hidden = true;
       stage.replaceChildren(el('span', { class: 'anim-readout', text: t('This file can’t be previewed here.') }));
     }
@@ -3101,7 +3140,8 @@
 
     // Load whatever the current view needs, then draw and play it.
     async function load(settings) {
-      const mine = ++run;
+      stopAll();
+      const mine = loadId;
       const converted = view === 'converted' ? entry.convertedAnimation : null;
       const key = converted ? converted.name : 'original';
       try {
@@ -3115,7 +3155,7 @@
           const info = converted
             ? LocalPixAnimation.parseAnimation(new Uint8Array(await blob.arrayBuffer()), kind)
             : entry.anim;
-          if (mine !== run) { if (opened) opened.close(); return; }
+          if (mine !== loadId) { if (opened) opened.close(); return; }
           freeSource();
           decoder = opened;
           decoderKey = key;
@@ -3134,10 +3174,11 @@
           : { index: delays.map((_, i) => i), delay: delays };
         scrub.max = String(plan.index.length - 1);
         at = Math.min(at, plan.index.length - 1);
+        ready = true;
         await seek(at);
-        if (playing && decoder && run === mine + 1) play();
+        if (playing && mine === loadId) play();
       } catch (e) {
-        if (mine === run) fail();
+        if (mine === loadId) fail();
       }
     }
 
@@ -3160,12 +3201,14 @@
       if (!options.some(([value]) => value === view)) view = 'original';
 
       views.hidden = options.length < 2;
+      const hadFocus = views.contains(document.activeElement);
       views.replaceChildren(...options.map(([value, label]) => el('button', {
         type: 'button', role: 'radio', text: label,
         class: 'transforms-seg-btn' + (value === view ? ' active' : ''),
         'aria-checked': String(value === view),
         onclick: () => { view = value; refreshPreview(); },
       })));
+      if (hadFocus) views.querySelector('.active').focus({ preventScroll: true });
 
       const next = view === 'planned' ? `planned:${plannedKey}`
         : view === 'converted' ? `converted:${entry.convertedAnimation.name}` : view;
@@ -3180,7 +3223,7 @@
     return {
       refresh: refreshPreview,
       close() {
-        run++;
+        stopAll();
         freeSource();
         host.replaceChildren();
         host.hidden = true;

@@ -45,7 +45,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write   # required to create a release via softprops/action-gh-release
+  contents: read   # only the release job below may write
 
 env:
   # Pin Electron / electron-builder caches to workspace-relative paths so
@@ -105,10 +105,12 @@ jobs:
 
       - name: Verify version matches trigger
         shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
           PKG_VERSION=$(node -p "require('./package.json').version")
-          if [ -n "${{ inputs.version }}" ]; then
-            EXPECTED="${{ inputs.version }}"
+          if [ -n "$INPUT_VERSION" ]; then
+            EXPECTED="$INPUT_VERSION"
           else
             EXPECTED="${GITHUB_REF#refs/tags/v}"
           fi
@@ -183,6 +185,8 @@ jobs:
     needs: [build, checksums]
     runs-on: ubuntu-latest
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write   # required to create a release via softprops/action-gh-release
     steps:
       - name: Checkout (for CHANGELOG)
         uses: actions/checkout@v4

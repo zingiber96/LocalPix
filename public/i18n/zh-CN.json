@@ -223,6 +223,7 @@
   "This RAW file is damaged or incomplete.": "此 RAW 文件已损坏或不完整。",
   "This RAW file is too large to decode.": "此 RAW 文件过大，无法解码。",
   "There is not enough memory to decode this RAW file.": "内存不足，无法解码此 RAW 文件。",
+  "This RAW file could not be read.": "无法读取此 RAW 文件。",
   "Animation frames are too large to process": "动画的画面尺寸过大，无法处理",
   "{count} frames at {size} is too much to rebuild at once. Try a smaller size, a lower frame rate or fewer frames.": "{count} 帧 {size} 的画面超出了一次可处理的范围。请尝试缩小尺寸、降低帧率或减少帧数。",
 

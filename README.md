@@ -105,7 +105,7 @@ GIF, WebP, and AVIF can all hold an animation, and LocalPix converts between the
 
 The play button on a file row opens a preview of the original, the frames your settings would keep, and the converted file. Formats that can't hold an animation, such as JPEG and PNG, use the first frame unless you choose to save the frames.
 
-Animated AVIF makes small files but is slow to encode. Small clips take seconds; long or large ones can take minutes. Fewer frames or a smaller size will speed it up. GIF stops at 50 frames per second, so a faster source loses some frames when saved as GIF.
+Animated AVIF makes small files but is slow to encode. Small clips take seconds; long or large ones can take minutes. Fewer frames or a smaller size will speed it up. GIF stops at 50 frames per second, so a faster source loses some frames when saved as GIF. Frames can be up to 64 megapixels, about twice the size of 8K video.
 
 Turning **Strip metadata** off has no effect on animated AVIF, or on animations that are resized, cropped or have frames dropped. Those are rebuilt frame by frame, without the original metadata.
 
@@ -158,7 +158,7 @@ Yes, and back again. Pick the output format and convert as usual; the animation 
 Yes — the **Filename** field next to the output folder takes a template with tokens: `{name}` (original name), `{format}`, `{width}`, `{height}`, `{date}`, and `{n}` (auto-incrementing counter). For example `{name}-{width}x{height}` produces `photo-1920x1080.webp`. Leave it empty to keep the original filename.
 
 **How does it handle camera RAW files?**
-LocalPix develops the full sensor data, not the small preview inside the file. It uses the camera's white balance and any lens corrections stored in the file, so the result is close to the camera's own JPEG but not identical; brightness and contrast can differ. Output is 8 bits per channel in sRGB. There are no exposure or color controls, so use a RAW editor when you need those. If a file comes from a camera LocalPix can't read yet, the conversion stops with a message; please [open an issue](../../issues) with the camera model.
+LocalPix develops the full sensor data, not the small preview inside the file. It uses the camera's white balance and any lens corrections stored in the file, so the result is close to the camera's own JPEG but not identical; brightness and contrast can differ. Output is 8 bits per channel in sRGB. There are no exposure or color controls, so use a RAW editor when you need those. Photos over 55 megapixels skip the color noise reduction that smaller ones get, because it needs too much memory. If a file comes from a camera LocalPix can't read yet, the conversion stops with a message; please [open an issue](../../issues) with the camera model.
 
 **Will it support [other format]?**
 See [ROADMAP.md](ROADMAP.md) and [Issues](../../issues) for what's planned.

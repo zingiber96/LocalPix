@@ -223,6 +223,7 @@
   "This RAW file is damaged or incomplete.": "この RAW ファイルは破損しているか不完全です。",
   "This RAW file is too large to decode.": "この RAW ファイルは大きすぎてデコードできません。",
   "There is not enough memory to decode this RAW file.": "メモリが足りず、この RAW ファイルをデコードできません。",
+  "This RAW file could not be read.": "この RAW ファイルを読み込めませんでした。",
   "Animation frames are too large to process": "アニメーションのフレームが大きすぎて処理できません",
   "{count} frames at {size} is too much to rebuild at once. Try a smaller size, a lower frame rate or fewer frames.": "{size} のフレーム {count} 枚は、一度に処理できる量を超えています。サイズ、フレームレート、フレーム数のいずれかを減らしてみてください。",
 
