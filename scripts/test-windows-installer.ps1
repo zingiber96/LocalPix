@@ -124,9 +124,9 @@ function Install-WithWizard([string] $Dir, [string] $shot) {
   return $offered
 }
 
-function Install-Silent([string] $exe, [string] $Dir) {
+function Install-Silent([string] $exe, [string] $Dir, [string] $Mode) {
   # /D must come last and must not be quoted, even with spaces.
-  $a = if ($Dir) { "/S /D=$Dir" } else { '/S' }
+  $a = "/S $Mode$(if ($Dir) { " /D=$Dir" })"
   $p = Start-Process $exe -ArgumentList $a -PassThru -Wait
   return $p.ExitCode
 }
@@ -138,12 +138,12 @@ function Get-InstallDir {
   return $(if ($k) { @($k)[0].InstallLocation } else { $null })
 }
 
-function Uninstall([string] $dir) {
+function Uninstall([string] $dir, [string] $Mode) {
   # _?= makes the uninstaller run in place, so -Wait really waits. The
   # uninstaller can't delete itself that way, so run a copy.
   $copy = Join-Path $env:TEMP 'localpix-uninstall.exe'
   Copy-Item (Join-Path $dir 'Uninstall LocalPix.exe') $copy -Force
-  Start-Process $copy -ArgumentList "/S _?=$dir" -Wait
+  Start-Process $copy -ArgumentList "/S $Mode _?=$dir" -Wait
 }
 
 function Test-Installed([string] $dir) {
@@ -197,14 +197,15 @@ Check 'old copy removed' (-not (Test-Path "$oldDir\LocalPix.exe"))
 Check 'app starts from the new folder' (Test-AppStarts $dir)
 
 Write-Host "`n== Silent upgrade with the user's files inside the app folder"
-Set-Content "$dir\converted.webp" 'output'
+$mine = 'converted.webp', 'My exports\a.png', 'locales\paris.jpg', 'resources\nested.jpg'
 New-Item -ItemType Directory "$dir\My exports" | Out-Null
-Set-Content "$dir\My exports\a.png" 'output'
+foreach ($f in $mine) { Set-Content "$dir\$f" 'output' }
+function Test-Mine { @($mine | Where-Object { -not (Test-Path "$dir\$_") }).Count -eq 0 }
 $code = Install-Silent $Installer
 Check 'upgrade succeeds' ($code -eq 0) "exit $code"
 Check 'stays in the same folder' ((Get-InstallDir) -eq $dir) (Get-InstallDir)
 Check 'app still installed' (Test-Installed $dir)
-Check 'files in the app folder kept' ((Test-Path "$dir\converted.webp") -and (Test-Path "$dir\My exports\a.png"))
+Check 'files in the app folder kept' (Test-Mine)
 
 Write-Host "`n== A folder that can't be written to"
 $locked = "$root\locked"
@@ -219,8 +220,9 @@ Write-Host "`n== Uninstall"
 Uninstall $dir
 Check 'app removed' (-not (Test-Path "$dir\LocalPix.exe"))
 Check 'photos kept' ((Test-Path "$photos\holiday.jpg") -and (Test-Path "$photos\resources\nested.jpg"))
-Check 'files in the app folder kept' ((Test-Path "$dir\converted.webp") -and (Test-Path "$dir\My exports\a.png"))
-$extra = @(Get-ChildItem $dir -Force -ErrorAction SilentlyContinue | Where-Object Name -notin 'converted.webp', 'My exports').Name
+Check 'files in the app folder kept' (Test-Mine)
+$extra = @(Get-ChildItem $dir -Recurse -File -Force -ErrorAction SilentlyContinue |
+  ForEach-Object { $_.FullName.Substring($dir.Length + 1) } | Where-Object { $_ -notin $mine })
 Check 'nothing of the app left behind' ($extra.Count -eq 0) ($extra -join ', ')
 
 Write-Host "`n== Silent install into a used folder, then a clean uninstall"
@@ -232,6 +234,19 @@ Check 'app gets its own subfolder' (($code -eq 0) -and (Test-Installed "$used\Lo
 Uninstall "$used\LocalPix"
 Check 'app folder gone' (-not (Test-Path "$used\LocalPix"))
 Check 'photo kept' (Test-Path "$used\photo.png")
+
+Write-Host "`n== Silent all-users install into a folder that already holds photos"
+$shared = "$root\Shared Photos"
+New-Item -ItemType Directory "$shared\resources", "$shared\locales" | Out-Null
+Set-Content "$shared\resources\nested.jpg" 'photo'
+Set-Content "$shared\locales\paris.jpg" 'photo'
+$code = Install-Silent $Installer $shared '/allusers'
+Check 'app gets its own subfolder' (($code -eq 0) -and (Test-Installed "$shared\LocalPix")) "exit $code"
+$code = Install-Silent $Installer '' '/allusers'
+Check 'upgrade stays in the same folder' (($code -eq 0) -and (Test-Installed "$shared\LocalPix")) "exit $code"
+Uninstall "$shared\LocalPix" '/allusers'
+Check 'app folder gone' (-not (Test-Path "$shared\LocalPix"))
+Check 'photos kept' ((Test-Path "$shared\resources\nested.jpg") -and (Test-Path "$shared\locales\paris.jpg"))
 
 Remove-Item -Recurse -Force $root
 Write-Host "`n$(if ($script:failed) { "$($script:failed) check(s) failed" } else { 'All checks passed' })"

@@ -87,9 +87,10 @@
       StrCpy $INSTDIR "$INSTDIR${LOCALPIX_SUBDIR}"
     ${Loop}
 
-    # Make sure we can write there while the old version is still intact.
-    # All-users installs are skipped: they may not have been elevated yet.
+    # Make sure we can write there while the old version is still intact. An
+    # all-users install can only tell once it runs as administrator.
     ${If} $installMode == "CurrentUser"
+    ${OrIf} ${UAC_IsAdmin}
       ClearErrors
       CreateDirectory "$INSTDIR"
       GetTempFileName $0 "$INSTDIR"
@@ -109,8 +110,17 @@
 !macroend
 
 # Silent installs (/S, winget) show no pages, so do the same check up front.
+#
+# For an all-users install, electron-builder's install section would switch to
+# all-users mode again, which puts back the folder from the command line.
+# Switch here instead, and clear the variable that makes it do so.
 !macro customInit
   ${If} ${Silent}
+    ${If} $hasPerMachineInstallation == "1"
+    ${AndIf} ${UAC_IsAdmin}
+      !insertmacro setInstallModePerAllUsers
+      StrCpy $hasPerMachineInstallation "0"
+    ${EndIf}
     Call localpixPrepareInstDir
   ${EndIf}
 !macroend
@@ -129,8 +139,12 @@
     Abort "Can't remove $INSTDIR\${APP_EXECUTABLE_FILENAME}"
   ${EndIf}
 
-  RMDir /r "$INSTDIR\locales"
-  RMDir /r "$INSTDIR\resources"
+  Delete "$INSTDIR\locales\*.pak"
+  RMDir "$INSTDIR\locales"
+  RMDir /r "$INSTDIR\resources\app.asar.unpacked"
+  Delete "$INSTDIR\resources\app.asar"
+  Delete "$INSTDIR\resources\elevate.exe"
+  RMDir "$INSTDIR\resources"
   Delete "$INSTDIR\chrome_100_percent.pak"
   Delete "$INSTDIR\chrome_200_percent.pak"
   Delete "$INSTDIR\d3dcompiler_47.dll"
