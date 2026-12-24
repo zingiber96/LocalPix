@@ -17,9 +17,12 @@
 //   8. /api/config reports the package.json version
 //   9. Animated GIF/WebP/AVIF keep their frames, timing, loop count and
 //      transparency; frame rate, frame skip and extraction do what they say;
-//      and requests that don't ask for animation behave as before v1.5
+//      requests that don't ask for animation behave as before v1.5; and
+//      files with extreme or false header values convert or fail cleanly
 //  10. Camera RAW decodes at full size, upright and in the right colours, to
 //      every format; metadata is kept only on request; bad files fail cleanly
+//  11. Large batches, malformed options, a small file that claims to be a huge
+//      picture, downloads, and a drive's root as output folder
 //
 // Run:  npm test   (or: node test/run.cjs)
 // Exits non-zero if anything fails, so CI can gate on it.
@@ -31,7 +34,7 @@ const os = require('os');
 process.env.LOCALPIX_OUTPUT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'localpix-test-'));
 
 const sharp = require('sharp');
-const { startServer } = require('../server.js');
+const { startServer, setOutputDir } = require('../server.js');
 const { buildDng } = require('./raw-sample.cjs');
 const { parseAnimation, planFrames } = require('../public/animation-core.js');
 const { decodeSequence } = require('../lib/magick.js');
@@ -320,6 +323,41 @@ const total = (list) => list.reduce((sum, n) => sum + n, 0);
       const bad = await convert(port, src.gif, 'bad.gif', MIME.gif, 'webp', { animation: '{' });
       check('malformed animation field → 400', bad.status === 400);
     }
+
+    // Header values at the edge of what the formats can store, and headers
+    // that don't match the file.
+    {
+      const patched = (edit) => { const b = Buffer.from(src.gif); edit(b); return b; };
+      const longest = patched((b) => {
+        b.writeUInt16LE(0xffff, b.indexOf('NETSCAPE2.0') + 13);                     // loop count
+        b.writeUInt16LE(0xffff, b.indexOf(Buffer.from([0x21, 0xf9, 0x04])) + 4);    // first delay
+      });
+      for (const to of ['gif', 'webp']) {
+        const r = await convert(port, longest, 'longest.gif', MIME.gif, to, keep());
+        const got = r.bytes ? await readBack(r.bytes, to) : { frames: [], delays: [] };
+        check(`longest GIF delay and loop count → ${to}`,
+          got.frames.length === 12 && got.loop === 65535 && got.delays[0] > 65000,
+          r.json.error || `loop ${got.loop}, first delay ${got.delays[0]} ms`);
+      }
+
+      const tiny = patched((b) => { b.writeUInt16LE(1, 6); b.writeUInt16LE(1, 8); });
+      const small = await convert(port, tiny, 'small.gif', MIME.gif, 'webp',
+        { ...keep(), filenameTemplate: '{name}-{width}x{height}' });
+      check('GIF with frames larger than its stated size', small.json.convertedName === 'small-81x45.webp',
+        small.json.error || small.json.convertedName);
+      const vast = Buffer.from(src.webp);
+      vast.writeUIntLE(9000 - 1, 24, 3);
+      vast.writeUIntLE(9000 - 1, 27, 3);
+      const huge = await convert(port, vast, 'huge.webp', MIME.webp, 'webp', keep());
+      check('animation with oversized frames is refused', huge.status === 500 && /too large/.test(huge.json.error),
+        huge.json.error);
+
+      const ftypEnd = src.avif.readUInt32BE(0);
+      const withEmptyBoxes = (n) => Buffer.concat([src.avif.subarray(0, ftypEnd),
+        Buffer.alloc(8 * n, Buffer.from('\0\0\0\x08free')), src.avif.subarray(ftypEnd)]);
+      check('AVIF header parser stops at endless boxes',
+        parseAnimation(withEmptyBoxes(10), 'avif').frames === 12 && parseAnimation(withEmptyBoxes(100000), 'avif') === null);
+    }
   }
 
   // -- 10. Camera RAW -------------------------------------------------------
@@ -372,6 +410,48 @@ const total = (list) => list.reduce((sum, n) => sum + n, 0);
     check('truncated RAW fails cleanly', cut.status === 500 && /damaged or incomplete/.test(cut.json.error), cut.json.error);
     const junk = await raw('junk.nef', 'png', {}, Buffer.alloc(5000, 7));
     check('non-RAW file with a RAW name fails cleanly', junk.status === 500 && /not a camera RAW/.test(junk.json.error), junk.json.error);
+  }
+
+  // -- 11. Requests at the edges --------------------------------------------
+  {
+    const dot = await sharp({ create: { width: 1, height: 1, channels: 3, background: 'red' } }).png().toBuffer();
+    const batch = [];
+    for (let i = 0; i < 120; i++) batch.push((await convert(port, dot, 'dot.png', 'image/png', 'png')).status);
+    check('120 quick conversions in a row', batch.every((s) => s === 200),
+      `${batch.filter((s) => s === 200).length} worked`);
+
+    for (const options of ['null', '5', '{']) {
+      const r = await convert(port, refIn, 'opts.png', 'image/png', 'webp', { options });
+      check(`options ${options} → 400`, r.status === 400, `status ${r.status}`);
+    }
+
+    // 16.7 million pixels wide, in a file of a few hundred kilobytes.
+    const exr = Buffer.from((await convert(port, refIn, 'claims.png', 'image/png', 'exr')).bytes);
+    for (const attribute of ['dataWindow', 'displayWindow']) {
+      // name\0 "box2i"\0 size, then xMin, yMin, xMax, yMax
+      exr.writeInt32LE(16777007, exr.indexOf(`${attribute}\0box2i\0`) + attribute.length + 1 + 6 + 4 + 8);
+    }
+    const claims = await convert(port, exr, 'claims.exr', 'image/x-exr', 'png');
+    check('small file claiming a huge picture is refused',
+      claims.status === 500 && /pixel limit/.test(claims.json.error), claims.json.error);
+
+    // Downloads come from the output folder and nowhere else.
+    const download = async (name) => (await fetch(`http://127.0.0.1:${port}/api/download/${name}`)).status;
+    check('download stays in the output folder',
+      await download('dot.png') === 200 && await download('..%2F..%2Fserver.js') === 404 && await download('%2E%2E%2F') === 400);
+
+    // "C:\" and "/" already end in a separator, so a check that adds another
+    // refuses every file there. Asking for a file that isn't there goes
+    // through the same check as writing one. Skipped where only an
+    // administrator may choose this folder.
+    const { root } = path.parse(os.tmpdir());
+    let chosen = true;
+    try { setOutputDir(root); } catch { chosen = false; }
+    if (chosen) {
+      const status = await download('localpix-no-such-file');
+      setOutputDir(process.env.LOCALPIX_OUTPUT_DIR);
+      check(`output folder ${root}`, status === 404, `status ${status}`);
+    }
   }
 
   server.close();

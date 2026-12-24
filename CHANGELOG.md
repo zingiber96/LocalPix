@@ -30,7 +30,8 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
   decoded at full size from the sensor data, fully offline, and come out
   upright with the camera's white balance and any lens corrections stored
   in the file. With "Strip metadata" off, the camera, lens, exposure,
-  date and location are kept.
+  date and location are kept. Photos over 55 megapixels skip the color
+  noise reduction that smaller ones get, because it needs too much memory.
 - **Languages.** LocalPix is now available in German, Spanish, French,
   Brazilian Portuguese, Japanese and Simplified Chinese as well as English
   (#15). It follows your system's language, and the menu at the top right
@@ -65,12 +66,21 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
 - **Settings the desktop app forgot.** The theme, filename template and
   maximum file size went back to their defaults every time the app was
   opened. They are now remembered.
+- **Output folder at the top of a drive.** Choosing a whole drive or network
+  share as the output folder, such as `E:\`, made every conversion fail. It
+  now works.
+- **Large batches.** Converting more than about 100 small files or PDF pages
+  within a minute failed with "Too many conversion requests". The limit is
+  now well above what a batch can reach.
 
 ### Security
 
 - **Dependencies.** Updated the build-time packages `tar`,
   `cross-spawn`, `minimatch`, `node-gyp` and `semver` to close the 22
   open Dependabot alerts.
+- **Damaged files.** A damaged PSD or OpenEXR file could take several
+  gigabytes of memory and freeze the app for many seconds. Pictures too large
+  to convert are now refused right away.
 
 ### Removed
 

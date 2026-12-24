@@ -82,7 +82,7 @@ Theme: complete, granular control over every conversion.
 Animation, RAW input, a choice of languages, and a choice of install folder
 on Windows.
 
-Animation, RAW input and languages are built and waiting for the release:
+All of it is built and waiting for the release:
 - 🔨 Animated GIF/WebP/AVIF round-trip
 - 🔨 Per-format animation options (loop, FPS, frame skip)
 - 🔨 Frame extraction (animated → series of stills)
@@ -92,6 +92,7 @@ Animation, RAW input and languages are built and waiting for the release:
   one existed.
 - 🔨 Interface languages: German, Spanish, French, Brazilian Portuguese,
   Japanese and Simplified Chinese (machine translated)
+- 🔨 Choice of install folder in the Windows installer
 
 ### v1.6 — Smart choices
 - 📋 Live quality preview with size estimate
