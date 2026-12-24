@@ -143,6 +143,7 @@
   RMDir "$INSTDIR\locales"
   RMDir /r "$INSTDIR\resources\app.asar.unpacked"
   Delete "$INSTDIR\resources\app.asar"
+  Delete "$INSTDIR\resources\app-update.yml"
   Delete "$INSTDIR\resources\elevate.exe"
   RMDir "$INSTDIR\resources"
   Delete "$INSTDIR\chrome_100_percent.pak"
