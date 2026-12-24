@@ -223,6 +223,7 @@
   "This RAW file is damaged or incomplete.": "Este archivo RAW está dañado o incompleto.",
   "This RAW file is too large to decode.": "Este archivo RAW es demasiado grande para decodificarlo.",
   "There is not enough memory to decode this RAW file.": "No hay memoria suficiente para decodificar este archivo RAW.",
+  "This RAW file could not be read.": "No se pudo leer este archivo RAW.",
   "Animation frames are too large to process": "Los fotogramas de la animación son demasiado grandes",
   "{count} frames at {size} is too much to rebuild at once. Try a smaller size, a lower frame rate or fewer frames.": "{count} fotogramas de {size} son demasiados para procesarlos a la vez. Prueba con un tamaño menor, menos fotogramas por segundo o menos fotogramas.",
 
