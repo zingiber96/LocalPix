@@ -150,7 +150,8 @@ function Test-Installed([string] $dir) {
   (Test-Path "$dir\LocalPix.exe") -and (Test-Path "$dir\resources\app.asar")
 }
 
-function Test-AppStarts([string] $dir) {
+# Start the installed app, run $action with its server's address, and close it.
+function Use-App([string] $dir, [scriptblock] $action) {
   $app = Start-Process "$dir\LocalPix.exe" -PassThru
   try {
     foreach ($i in 1..30) {
@@ -159,15 +160,52 @@ function Test-AppStarts([string] $dir) {
       $pids = @(Get-Process LocalPix -ErrorAction SilentlyContinue).Id
       $port = Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -ErrorAction SilentlyContinue |
         Where-Object { $_.OwningProcess -in $pids } | Select-Object -First 1
-      if ($port) {
-        $cfg = Invoke-RestMethod "http://127.0.0.1:$($port.LocalPort)/api/config"
-        return [bool] $cfg.version
-      }
+      if ($port) { return & $action "http://127.0.0.1:$($port.LocalPort)" }
     }
     return $false
   } finally {
     Get-Process LocalPix -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep 2
+  }
+}
+
+function Test-AppStarts([string] $dir) {
+  Use-App $dir { param($url) [bool] (Invoke-RestMethod "$url/api/config").version }
+}
+
+# One small file for each decoder and encoder that the installed app has to
+# find in its own folder: RAW, PDF, animated AVIF and ImageMagick. Returns
+# whether the app started.
+function Test-AppConverts([string] $dir) {
+  $samples = "$root\samples"
+  New-Item -ItemType Directory $samples | Out-Null
+  node -e @'
+    const fs = require('fs'), path = require('path'), sharp = require('sharp');
+    const { buildDng } = require('./test/raw-sample.cjs');
+    const save = (name) => path.join(process.argv[1], name);
+    fs.writeFileSync(save('photo.dng'), buildDng());
+    fs.writeFileSync(save('page.pdf'), '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n'
+      + '2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n'
+      + '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 72 72]>>endobj\ntrailer<</Root 1 0 R>>\n');
+    const frames = Buffer.concat([0, 120, 240].map((v) => Buffer.alloc(32 * 32 * 3, v)));
+    sharp(frames, { raw: { width: 32, height: 96, channels: 3, pageHeight: 32 } }).gif().toFile(save('clip.gif'));
+    sharp(frames, { raw: { width: 32, height: 96, channels: 3 } }).png().toFile(save('picture.png'));
+'@ $samples
+  Use-App $dir {
+    param($url)
+    foreach ($case in ('photo.dng', 'jpeg'), ('page.pdf', 'png'), ('clip.gif', 'avif'), ('picture.png', 'jp2')) {
+      $file, $target = $case
+      try {
+        $r = Invoke-RestMethod "$url/api/convert" -Method Post -Form @{
+          image = Get-Item "$samples\$file"; targetFormat = $target; animation = '{"mode":"keep"}'
+        }
+        $ok = ($r.convertedSize -gt 0) -and ($file -ne 'clip.gif' -or $r.frameCount -eq 3)
+        Check "installed app converts $file to $target" $ok "$($r.convertedSize) bytes"
+      } catch {
+        Check "installed app converts $file to $target" $false "$_"
+      }
+    }
+    $true
   }
 }
 
@@ -194,7 +232,7 @@ $dir = Get-InstallDir
 Check 'app gets its own subfolder' ($dir -eq "$photos\LocalPix") $dir
 Check 'app installed there' (Test-Installed $dir)
 Check 'old copy removed' (-not (Test-Path "$oldDir\LocalPix.exe"))
-Check 'app starts from the new folder' (Test-AppStarts $dir)
+Check 'app starts from the new folder' (Test-AppConverts $dir)
 
 Write-Host "`n== Silent upgrade with the user's files inside the app folder"
 $mine = 'converted.webp', 'My exports\a.png', 'locales\paris.jpg', 'resources\nested.jpg'
