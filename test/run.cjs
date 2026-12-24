@@ -23,6 +23,7 @@
 //      every format; metadata is kept only on request; bad files fail cleanly
 //  11. Large batches, malformed options, a small file that claims to be a huge
 //      picture, downloads, and a drive's root as output folder
+//  12. Only LocalPix's own page and local programs can use the server
 //
 // Run:  npm test   (or: node test/run.cjs)
 // Exits non-zero if anything fails, so CI can gate on it.
@@ -30,6 +31,7 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const http = require('http');
 
 process.env.LOCALPIX_OUTPUT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'localpix-test-'));
 
@@ -470,6 +472,30 @@ const total = (list) => list.reduce((sum, n) => sum + n, 0);
       const status = await download('localpix-no-such-file');
       setOutputDir(process.env.LOCALPIX_OUTPUT_DIR);
       check(`output folder ${root}`, status === 404, `status ${status}`);
+    }
+  }
+
+  // -- 12. Who the server answers -------------------------------------------
+  {
+    const own = `127.0.0.1:${port}`;
+    const ask = (urlPath, headers) => new Promise((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port, path: urlPath, headers }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      }).on('error', reject);
+    });
+    for (const [who, urlPath, headers, want] of [
+      ['its own page', '/api/config', { origin: `http://${own}`, 'sec-fetch-site': 'same-origin' }, 200],
+      ['a local program', '/api/config', {}, 200],
+      ['localhost by name', '/', { host: `localhost:${port}` }, 200],
+      ['a link from another site', '/', { 'sec-fetch-site': 'cross-site' }, 200],
+      ['another site’s script', '/api/config', { origin: 'https://example.com' }, 403],
+      ['another site’s image tag', '/api/download/a.png', { 'sec-fetch-site': 'cross-site' }, 403],
+      ['another port on this computer', '/api/config', { origin: 'http://127.0.0.1:1' }, 403],
+      ['another host name', '/api/config', { host: `example.com:${port}` }, 403],
+    ]) {
+      const status = await ask(urlPath, headers);
+      check(`${want === 200 ? 'answers' : 'refuses'} ${who}`, status === want, `status ${status}`);
     }
   }
 

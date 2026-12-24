@@ -810,6 +810,20 @@ function createApp() {
     };
   }
 
+  // Only this computer can reach the server, but that includes every web page
+  // open in a browser on it. Answer LocalPix's own page and local programs
+  // such as curl, and nobody else. A page can't forge these headers.
+  app.use((req, res, next) => {
+    const { host = '', origin, 'sec-fetch-site': site } = req.headers;
+    const isLocalName = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(host);
+    const isOwnOrigin = !origin || origin === `http://${host}`;
+    // Following a link to LocalPix from another site is fine. Using its API
+    // from there is not.
+    const isOtherSite = req.path.startsWith('/api/') && site && !['same-origin', 'none'].includes(site);
+    if (isLocalName && isOwnOrigin && !isOtherSite) return next();
+    res.status(403).json({ error: 'LocalPix only answers its own page.' });
+  });
+
   app.use(express.static(path.join(__dirname, 'public')));
 
   // Full path of a file directly inside the output folder, or null when the
