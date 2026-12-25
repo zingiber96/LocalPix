@@ -1,0 +1,99 @@
+# Installs the Mac and Windows installers made by a Release run on real
+# machines and uses the app, before the draft release is published.
+# Read-only: it changes no release and publishes nothing.
+
+name: Verify installers
+
+on:
+  push:
+    branches: [claude/project-thread-1g4pk9]
+
+permissions:
+  contents: read
+  actions: read   # to download the Release run's files
+
+env:
+  VERSION: '1.5.0'
+  RELEASE_RUN: '51700676793'
+
+jobs:
+  mac:
+    name: Mac
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '22', cache: npm }
+      - run: npm ci && npm install --no-save playwright-core@1.63.0
+      - uses: actions/download-artifact@v8
+        with: { name: macos-dmg, path: files, run-id: '${{ env.RELEASE_RUN }}', github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: checksums, path: files, run-id: '${{ env.RELEASE_RUN }}', github-token: '${{ github.token }}' }
+      - name: Install from the disk image
+        run: |
+          sw_vers; uname -m
+          (cd files && cat SHA256SUMS.txt && shasum -a 256 --check --ignore-missing SHA256SUMS.txt)
+          hdiutil verify files/*.dmg
+          hdiutil attach files/*.dmg -nobrowse -mountpoint /tmp/dmg
+          ls -la /tmp/dmg
+          ditto /tmp/dmg/LocalPix.app /Applications/LocalPix.app
+          hdiutil detach /tmp/dmg
+          codesign --verify --deep --strict --verbose=2 /Applications/LocalPix.app
+          test "$(defaults read /Applications/LocalPix.app/Contents/Info CFBundleShortVersionString)" = "$VERSION"
+      - name: Open it the normal way
+        run: |
+          open -a /Applications/LocalPix.app
+          port=''
+          for i in $(seq 30); do
+            sleep 1
+            port=$(lsof -nP -a -c LocalPix -iTCP@127.0.0.1 -sTCP:LISTEN -Fn | sed -n 's/^n.*://p' | head -1) || true
+            [ -n "$port" ] && break
+          done
+          curl -fsS "http://127.0.0.1:$port/api/config"
+          pkill -x LocalPix
+          sleep 3
+      - name: Use it
+        run: node scripts/check-installed-app.cjs /Applications/LocalPix.app/Contents/MacOS/LocalPix "$VERSION"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: mac-screenshots, path: app-screenshots, retention-days: 14 }
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - run: npm install --no-save playwright-core@1.63.0
+      - uses: actions/download-artifact@v8
+        with: { name: windows-exe, path: files, run-id: '${{ env.RELEASE_RUN }}', github-token: '${{ github.token }}' }
+      - name: Show the file's checksum
+        shell: bash
+        run: sha256sum files/*.exe
+      - name: Download v1.4.3 to upgrade from
+        shell: bash
+        run: curl -fsSL -o old.exe https://github.com/zingiber96/LocalPix/releases/download/v1.4.3/LocalPix.Setup.1.4.3.exe
+      - name: Install, upgrade, uninstall
+        shell: pwsh
+        run: |
+          $new = (Get-ChildItem files/*.exe | Select-Object -First 1).FullName
+          ./scripts/test-windows-installer.ps1 -Installer $new -OldInstaller old.exe
+      - name: Install it again and use it
+        shell: pwsh
+        run: |
+          $new = (Get-ChildItem files/*.exe | Select-Object -First 1).FullName
+          Start-Process $new -ArgumentList '/S /D=C:\LocalPixCheck\LocalPix' -Wait
+          node scripts/check-installed-app.cjs C:\LocalPixCheck\LocalPix\LocalPix.exe $env:VERSION
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-screenshots
+          path: |
+            app-screenshots
+            installer-screenshots
+          retention-days: 14
