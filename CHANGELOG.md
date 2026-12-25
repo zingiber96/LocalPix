@@ -5,7 +5,7 @@ All notable changes to LocalPix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project loosely follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.5.0] — 2026-12-24
 
 ### Added
 
@@ -78,6 +78,8 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
 - **Dependencies.** Updated the build-time packages `tar`,
   `cross-spawn`, `minimatch`, `node-gyp` and `semver` to close the 22
   open Dependabot alerts.
+- **Local server.** The app's built-in server now answers only LocalPix's own
+  page and programs on your computer, not other websites.
 - **Damaged files.** A damaged PSD or OpenEXR file could take several
   gigabytes of memory and freeze the app for many seconds. Pictures too large
   to convert are now refused right away.
