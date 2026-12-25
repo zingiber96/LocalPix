@@ -69,6 +69,17 @@ Theme: complete, granular control over every conversion.
   WebP byte-identical guarantee re-verified; electron 42.11.18;
   `npm audit` clean)
 
+### v1.5.0 — Animation, RAW and languages
+- **Animated GIF/WebP/AVIF round-trip**, with frame rate, frame and loop
+  options, frame extraction and an in-row preview
+- **Camera RAW input** (DNG, NEF, CR2, CR3, ARW, RAF and more) through
+  `flashraw`, a WebAssembly decoder that runs in Node
+- **Interface languages** — German, Spanish, French, Brazilian Portuguese,
+  Japanese and Simplified Chinese (machine translated)
+- **Choice of install folder** in the Windows installer
+- **File type descriptions** on hover
+- Checksums with each release; Docker files removed
+
 > Threaded through these: the WEBPConvert → LocalConvert → LocalPix rebrand,
 > the redesigned UI, app icons, user-selectable output folder, and dark mode —
 > none on the original feature roadmap, all shipped.
@@ -76,23 +87,6 @@ Theme: complete, granular control over every conversion.
 ---
 
 ## Planned
-
-### v1.5 (next)
-
-Animation, RAW input, a choice of languages, and a choice of install folder
-on Windows.
-
-All of it is built and waiting for the release:
-- 🔨 Animated GIF/WebP/AVIF round-trip
-- 🔨 Per-format animation options (loop, FPS, frame skip)
-- 🔨 Frame extraction (animated → series of stills)
-- 🔨 In-row animation preview
-- 🔨 Camera RAW input (DNG, NEF, CR2, CR3, ARW, RAF and more) through
-  `flashraw`, a WebAssembly decoder that runs in Node. This was blocked until
-  one existed.
-- 🔨 Interface languages: German, Spanish, French, Brazilian Portuguese,
-  Japanese and Simplified Chinese (machine translated)
-- 🔨 Choice of install folder in the Windows installer
 
 ### v1.6 — Smart choices
 - 📋 Live quality preview with size estimate
