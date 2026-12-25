@@ -22,10 +22,13 @@
 #      run this workflow by hand on `dev`.
 #   2. On `dev`, bump `version` in package.json + package-lock.json and turn
 #      the `## [Unreleased]` section of CHANGELOG.md into `## [x.y.z]`.
+#      Check README.md against the new version, and prepare the matching
+#      update in the LocalPix-Site repo.
 #   3. Once approved, merge `dev` into `main`, then tag that merge commit:
 #      `git tag vx.y.z && git push origin vx.y.z`
 #   4. A draft release appears in the Releases page with the DMG, EXE and
-#      SHA256SUMS.txt attached. Review notes, click Publish.
+#      SHA256SUMS.txt attached. Review notes, click Publish,
+#      then merge the LocalPix-Site update.
 
 name: Release
 
