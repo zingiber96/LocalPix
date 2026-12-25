@@ -86,7 +86,8 @@ JPEG · PNG · WebP · AVIF · GIF · **HEIF/HEIC** · TIFF · BMP · **SVG** ·
 
 PDF input converts one page, picked with the **PDF page to convert** field that
 appears when a PDF is in the list, or every page with **Convert all pages**. Pages are
-rasterised at 192 dpi via [MuPDF](https://mupdf.com/), fully offline.
+rasterised at 192 dpi via [PDFium](https://pdfium.googlesource.com/pdfium/), fully offline.
+Password-protected PDFs have to be unlocked first.
 
 Animated GIF, WebP, and AVIF files are read with all their frames. See
 [Animated images](#animated-images).
@@ -183,7 +184,7 @@ LocalPix is an Electron app wrapping a Node.js HTTP server. The renderer is a si
 
 - **[sharp](https://sharp.pixelplumbing.com/)** — native libvips bindings, used for the hot path (JPEG, PNG, WebP, AVIF, GIF, TIFF). Fast and battle-tested.
 - **[@imagemagick/magick-wasm](https://github.com/dlemstra/magick-wasm)** — ImageMagick compiled to WebAssembly, used for HEIC, PSD, BMP, JPEG XL, JPEG 2000, and OpenEXR. Slower than sharp on common formats but supports ~270 formats out of the box.
-- **[mupdf](https://mupdf.com/)** — renders PDF pages.
+- **[@hyzyla/pdfium](https://github.com/hyzyla/pdfium)** — PDFium, the PDF engine in Chrome, compiled to WebAssembly. Renders PDF pages.
 - **[flashraw](https://www.npmjs.com/package/flashraw)** — decodes camera RAW files, compiled to WebAssembly.
 
 Adding a new format is one dispatch table entry per side (server + frontend config). No new dependencies needed.
@@ -195,7 +196,8 @@ LocalPix/
 ├── server.js              # Express server + ENCODERS dispatch table
 ├── lib/
 │   ├── magick.js          # Lazy-init wrapper around magick-wasm
-│   ├── pdf.js             # PDF page rendering (MuPDF)
+│   ├── pdf.js             # PDF page rendering (PDFium)
+│   ├── fonts/             # Font for Chinese, Japanese and Korean PDFs that don't embed one
 │   ├── raw.js             # Camera RAW decoding (flashraw)
 │   ├── animation.js       # Reads and writes animated GIF, WebP and AVIF
 │   ├── avif-worker.js     # Worker thread for animated AVIF
@@ -216,7 +218,7 @@ LocalPix/
 
 ### Requirements
 
-- [Node.js](https://nodejs.org/) v20.9+ and npm
+- [Node.js](https://nodejs.org/) v22+ and npm
 
 ### Run from source
 
@@ -290,7 +292,7 @@ When you add interface text, wrap it in `t('…')` (or `tn('{n} file', '{n} file
 | `multer` | Multipart upload handling |
 | `sharp` | Native image processing for the hot path |
 | `@imagemagick/magick-wasm` | WASM ImageMagick for the long-tail formats |
-| `mupdf` | Renders PDF pages |
+| `@hyzyla/pdfium` | WASM build of PDFium, renders PDF pages |
 | `flashraw` | WASM decoder for camera RAW files |
 
 ### Contributing

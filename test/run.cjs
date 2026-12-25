@@ -24,6 +24,8 @@
 //  11. Large batches, malformed options, a small file that claims to be a huge
 //      picture, downloads, and a drive's root as output folder
 //  12. Only LocalPix's own page and local programs can use the server
+//  13. PDF pages render at the right size, including Chinese, Japanese and
+//      Korean text without an embedded font; bad files fail cleanly
 //
 // Run:  npm test   (or: node test/run.cjs)
 // Exits non-zero if anything fails, so CI can gate on it.
@@ -496,6 +498,84 @@ const total = (list) => list.reduce((sum, n) => sum + n, 0);
     ]) {
       const status = await ask(urlPath, headers);
       check(`${want === 200 ? 'answers' : 'refuses'} ${who}`, status === want, `status ${status}`);
+    }
+  }
+
+  // -- 13. PDF ---------------------------------------------------------------
+  {
+    // A PDF with one text-only page per entry: { font, encoding, hex, size }.
+    const buildPdf = (pages, trailer = '') => {
+      const objects = ['<</Type/Catalog/Pages 2 0 R>>', ''];
+      const kids = pages.map(({ font, ordering, encoding, hex, size = [200, 100] }) => {
+        const n = objects.length + 1;
+        const text = `BT /F 40 Tf 20 40 Td <${hex}> Tj ET`;
+        objects.push(
+          `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${size.join(' ')}]/Contents ${n + 1} 0 R/Resources<</Font<</F ${n + 2} 0 R>>>>>>`,
+          `<</Length ${text.length}>>stream\n${text}\nendstream`,
+          ordering
+            ? `<</Type/Font/Subtype/Type0/BaseFont/${font}/Encoding/${encoding}/DescendantFonts[<</Type/Font/Subtype/CIDFontType0/BaseFont/${font}`
+              + `/CIDSystemInfo<</Registry(Adobe)/Ordering(${ordering})/Supplement 0>>`
+              + `/FontDescriptor<</Type/FontDescriptor/FontName/${font}/Flags 4/FontBBox[0 -200 1000 900]/ItalicAngle 0/Ascent 800/Descent -200/CapHeight 700/StemV 80>>>>]>>`
+            : `<</Type/Font/Subtype/Type1/BaseFont/${font}>>`,
+        );
+        return `${n} 0 R`;
+      });
+      objects[1] = `<</Type/Pages/Count ${kids.length}/Kids[${kids.join(' ')}]>>`;
+      let out = '%PDF-1.4\n';
+      const offsets = objects.map((body, i) => {
+        const at = out.length;
+        out += `${i + 1} 0 obj${body}endobj\n`;
+        return at;
+      });
+      const xref = out.length;
+      out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+        + offsets.map((at) => `${String(at).padStart(10, '0')} 00000 n \n`).join('')
+        + `trailer<</Size ${objects.length + 1}/Root 1 0 R${trailer}>>\nstartxref\n${xref}\n%%EOF`;
+      return Buffer.from(out, 'latin1');
+    };
+    const toPng = (buf, page = 1) => convert(port, buf, 'page.pdf', 'application/pdf', 'png', { pdfPage: String(page) });
+    // Dark pixels on the page; 0 means the text is missing.
+    const ink = async (bytes) => {
+      const { data } = await sharp(Buffer.from(bytes)).greyscale().raw().toBuffer({ resolveWithObject: true });
+      return data.reduce((n, v) => n + (v < 128), 0);
+    };
+
+    const pages = [
+      { name: 'Latin', font: 'Helvetica', hex: '41424344' },
+      { name: 'Simplified Chinese', font: 'STSong-Light', ordering: 'GB1', encoding: 'UniGB-UCS2-H', hex: '56FE7247' },
+      { name: 'Traditional Chinese', font: 'MSung-Light', ordering: 'CNS1', encoding: 'UniCNS-UCS2-H', hex: '57167247' },
+      { name: 'Japanese', font: 'HeiseiMin-W3', ordering: 'Japan1', encoding: 'UniJIS-UCS2-H', hex: '753B50CF' },
+      { name: 'Korean', font: 'HYSMyeongJo-Medium', ordering: 'Korea1', encoding: 'UniKS-UCS2-H', hex: 'D55CAE00' },
+      { name: 'last', font: 'Helvetica', hex: '41', size: [100.5, 50.2] },
+    ];
+    const pdfFile = buildPdf(pages);
+    for (const [i, { name }] of pages.slice(0, 5).entries()) {
+      const r = await toPng(pdfFile, i + 1);
+      const dark = r.bytes ? await ink(r.bytes) : 0;
+      check(`PDF ${name} text is drawn`, dark > 500, `${dark} dark pixels ${r.json.error || ''}`);
+    }
+
+    const size = async (r) => { const m = await sharp(Buffer.from(r.bytes)).metadata(); return `${m.width}x${m.height}`; };
+    check('PDF page size at 192 dpi', await size(await toPng(pdfFile, 1)) === '534x267');
+    check('PDF page number past the end gives the last page', await size(await toPng(pdfFile, 99)) === '268x134');
+
+    const info = async (buf) => {
+      const fd = new FormData();
+      fd.append('image', new Blob([buf], { type: 'application/pdf' }), 'page.pdf');
+      return (await fetch(`http://127.0.0.1:${port}/api/pdf-info`, { method: 'POST', body: fd })).json();
+    };
+    check('PDF page count', (await info(pdfFile)).pageCount === pages.length);
+
+    const hex32 = `<${'41'.repeat(32)}>`;
+    const locked = buildPdf(pages.slice(0, 1),
+      `/ID[<00><00>]/Encrypt<</Filter/Standard/V 1/R 2/P -4/O${hex32}/U${hex32}>>`);
+    for (const [name, buf, message] of [
+      ['locked', locked, /password/i],
+      ['damaged', Buffer.from('%PDF-1.4 nope'), /corrupted/],
+      ['gigantic', buildPdf([{ font: 'Helvetica', hex: '41', size: [14400, 14400] }]), /too large/],
+    ]) {
+      const r = await toPng(buf);
+      check(`PDF ${name} fails with a message`, r.status === 500 && message.test(r.json.error), `${r.status} ${r.json.error}`);
     }
   }
 

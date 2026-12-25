@@ -5,6 +5,22 @@ All notable changes to LocalPix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project loosely follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **PDF pages are now drawn by PDFium**, the engine Chrome uses, instead of
+  MuPDF. MuPDF's AGPL license didn't fit LocalPix's MIT license. Pages come
+  out at the same size and look the same apart from small differences in
+  edge smoothing. Some badly damaged PDFs that MuPDF could repair now fail
+  with a message.
+- Building from source needs Node.js 22 or newer.
+
+### Fixed
+
+- **Password-protected PDFs** now fail with a message that says a password
+  is needed. Before, they could convert to a blank or garbled page.
+
 ## [1.5.0] — 2026-12-24
 
 ### Added
