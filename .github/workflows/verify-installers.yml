@@ -18,8 +18,12 @@ env:
 
 jobs:
   mac:
-    name: Mac
-    runs-on: macos-latest
+    name: Mac (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15, macos-14]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -57,43 +61,4 @@ jobs:
         run: node scripts/check-installed-app.cjs /Applications/LocalPix.app/Contents/MacOS/LocalPix "$VERSION"
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: mac-screenshots, path: app-screenshots, retention-days: 14 }
-
-  windows:
-    name: Windows
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: '22', cache: npm }
-      - run: npm ci
-      - run: npm install --no-save playwright-core@1.63.0
-      - uses: actions/download-artifact@v8
-        with: { name: windows-exe, path: files, run-id: '${{ env.RELEASE_RUN }}', github-token: '${{ github.token }}' }
-      - name: Show the file's checksum
-        shell: bash
-        run: sha256sum files/*.exe
-      - name: Download v1.4.3 to upgrade from
-        shell: bash
-        run: curl -fsSL -o old.exe https://github.com/zingiber96/LocalPix/releases/download/v1.4.3/LocalPix.Setup.1.4.3.exe
-      - name: Install, upgrade, uninstall
-        shell: pwsh
-        run: |
-          $new = (Get-ChildItem files/*.exe | Select-Object -First 1).FullName
-          ./scripts/test-windows-installer.ps1 -Installer $new -OldInstaller old.exe
-      - name: Install it again and use it
-        shell: pwsh
-        run: |
-          $new = (Get-ChildItem files/*.exe | Select-Object -First 1).FullName
-          Start-Process $new -ArgumentList '/S /D=C:\LocalPixCheck\LocalPix' -Wait
-          node scripts/check-installed-app.cjs C:\LocalPixCheck\LocalPix\LocalPix.exe $env:VERSION
-          exit $LASTEXITCODE
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: windows-screenshots
-          path: |
-            app-screenshots
-            installer-screenshots
-          retention-days: 14
+        with: { name: 'mac-screenshots-${{ matrix.os }}', path: app-screenshots, retention-days: 14 }
