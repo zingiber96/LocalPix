@@ -23,7 +23,8 @@ function check(name, ok, detail = '') {
 const html = read('public/index.html');
 const main = read('electron/main.js');
 const texts = new Set();
-const decode = (s) => s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
+// &amp; goes last, so that &amp;lt; becomes &lt; and not <.
+const decode = (s) => s.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 
 const STRING = String.raw`'((?:[^'\\\n]|\\.)*)'`;
 const unquote = (s) => s.replace(/\\(.)/g, '$1');
