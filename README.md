@@ -20,9 +20,9 @@ Convert between JPEG, PNG, WebP, AVIF, JPEG XL, JPEG 2000, OpenEXR, GIF, TIFF, B
 - **It's local.** Your images never leave your computer. No upload, no account, no telemetry.
 - **It's free and open source.** Use it for personal or commercial work; no subscriptions, no watermarks.
 - **It's fast.** Native image processing — typical conversions are done in milliseconds.
-- **It supports the formats you actually have.** Read 14 formats including camera RAW, iPhone HEIC, Photoshop PSD, SVG, PDF, JPEG 2000, and OpenEXR. Write 11, including modern ones like AVIF and JPEG XL.
+- **It supports the formats you actually have.** Read 15 formats including camera RAW, iPhone HEIC, Photoshop PSD, SVG, PDF, JPEG 2000, and OpenEXR. Write 11, including modern ones like AVIF and JPEG XL.
 - **It keeps animations moving.** Convert between animated GIF, WebP, and AVIF, or save the frames as separate images.
-- **It handles batches.** Drop a whole folder, convert everything at once. Per-format quality controls, privacy controls, a max-file-size cap, custom output folder.
+- **It handles batches.** Drop in as many images as you like and convert them all at once. Per-format quality controls, saved presets, privacy controls, a max-file-size cap, custom output folder.
 - **Updates on your terms.** A manual **Check for updates** button in the footer — one anonymous version check when you click it, never in the background.
 
 ## Download
@@ -31,8 +31,10 @@ Grab the right file from the [latest release](../../releases/latest):
 
 | Platform | Download |
 |---|---|
-| **macOS** (Apple Silicon — M1/M2/M3/M4) | `LocalPix-*-arm64.dmg` |
-| **Windows** (Intel/AMD) | `LocalPix Setup *.exe` |
+| **macOS** 12 or newer (Apple Silicon, M1 or newer) | `LocalPix-*-arm64.dmg` |
+| **Windows** 10 or newer (Intel/AMD) | `LocalPix Setup *.exe` |
+
+Releases from v1.5.0 on include a `SHA256SUMS.txt` file for checking your download.
 
 Intel Macs and Windows ARM aren't in the default release but can be built from source — see [For developers](#for-developers) below.
 
@@ -42,9 +44,9 @@ Intel Macs and Windows ARM aren't in the default release but can be built from s
 
 1. Open the downloaded `.dmg`.
 2. Drag **LocalPix** to your **Applications** folder.
-3. **First launch:** macOS will show a warning that *"Apple could not verify LocalPix is free of malicious software."* Pick one of these:
-   - **Right-click** (or Ctrl-click) the app → **Open** → **Open** in the next dialog. Only needed once.
-   - Or open **System Settings → Privacy & Security**, scroll to the LocalPix message at the bottom, and click **Open Anyway**.
+3. **First launch:** macOS will show a warning that *"Apple could not verify LocalPix is free of malicious software."* You only need to get past it once:
+   - **macOS 15 Sequoia or newer:** close the warning, open **System Settings → Privacy & Security**, scroll to the LocalPix message, and click **Open Anyway**. The button stays there for about an hour after you try to open the app.
+   - **macOS 12 to 14:** do the same, or **right-click** (or Ctrl-click) the app → **Open** → **Open** in the next dialog.
 
 > This warning shows for any app that hasn't been signed with Apple's $99/year Developer ID. LocalPix is genuine — the warning is just macOS being cautious about software that hasn't paid for the certificate. After the first launch, you won't be prompted again.
 
@@ -60,13 +62,15 @@ Intel Macs and Windows ARM aren't in the default release but can be built from s
 ## How to use it
 
 1. **Drag images** into the drop zone, or click to browse.
-2. **Pick an output format** from the row of buttons (alphabetical: AVIF, BMP, GIF, ICO, JPEG, JPEG XL, PNG, TIFF, WebP). Hover over any file type to see what it is good for.
+2. **Pick an output format** from the row of buttons (alphabetical: AVIF, BMP, GIF, ICO, JPEG, JPEG 2000, JPEG XL, OpenEXR, PNG, TIFF, WebP). Hover over any file type to see what it is good for.
 3. **Tweak quality, effort, or other options** if you want — defaults are sensible for everyday use.
 4. **Click Convert** on a file row or **Convert All** for a batch.
 
 Converted files land in `~/Documents/LocalPix/` by default. Click **Change…** next to the output folder to pick somewhere else; LocalPix remembers your choice between launches.
 
-**Max file size** — the slider under the drop zone caps how large a file can be added (default **250 MB**, up to 2 GB or no limit). Files are held in memory while they convert, so a cap keeps one giant file from slowing down or freezing the app on machines with less RAM; anything over the cap is skipped at drop time. Hover the **?** next to the label for the short version.
+**Max file size** — the slider under the drop zone caps how large a file can be added (default **250 MB**, up to 2 GB). Files are held in memory while they convert, so a cap keeps one giant file from slowing down or freezing the app on machines with less RAM; anything over the cap is skipped at drop time. Hover the **?** next to the label for the short version.
+
+**Presets** — click **Save…** next to **Presets** to keep the current format, quality and transforms under a name, and pick it again any time, including after a restart. The output folder, filename template, max file size, theme and language are remembered on their own. Anything else goes back to its default when you reopen the app.
 
 **Language** — LocalPix comes in English, German, Spanish, French, Brazilian Portuguese, Japanese and Simplified Chinese. It follows your system's language; the menu at the top right switches at any time. Everything except English is machine translated and hasn't been checked by a native speaker, so there may be mistakes. If you spot one, please [report it](https://github.com/zingiber96/LocalPix/issues/new) or [fix it](#translating).
 
@@ -78,10 +82,10 @@ LocalPix never checks for updates on its own — that would be a network call yo
 
 ### Inputs (formats LocalPix can read)
 
-JPEG · PNG · WebP · AVIF · GIF · **HEIF/HEIC** · TIFF · BMP · **SVG** · **PSD** · **PDF** · **JPEG 2000** · **OpenEXR** · **camera RAW**
+JPEG · PNG · WebP · AVIF · GIF · **HEIF/HEIC** · TIFF · BMP · **SVG** · **PSD** · **PDF** · **JPEG XL** · **JPEG 2000** · **OpenEXR** · **camera RAW**
 
-PDF input renders one page per conversion (pick the page with the **PDF page
-to convert** field that appears when a PDF is in the list). Pages are
+PDF input converts one page, picked with the **PDF page to convert** field that
+appears when a PDF is in the list, or every page with **Convert all pages**. Pages are
 rasterised at 192 dpi via [MuPDF](https://mupdf.com/), fully offline.
 
 Animated GIF, WebP, and AVIF files are read with all their frames. See
@@ -113,7 +117,7 @@ Turning **Strip metadata** off has no effect on animated AVIF, or on animations 
 
 By default, LocalPix **strips EXIF, GPS coordinates, and other metadata** from converted images. This is the safe choice if you're sharing photos publicly — your camera model, location, software, and timestamps stay private.
 
-- Turn **Strip metadata** off if you want to keep all original metadata (e.g. preserving camera info for personal archives).
+- Turn **Strip metadata** off if you want to keep all original metadata (e.g. preserving camera info for personal archives). This works for JPEG, PNG, WebP, and AVIF files; the other formats don't carry camera info over.
 - Turn **Preserve color profile** on (with Strip on) if you want personal data scrubbed but need colors to render correctly in colour-managed apps (this keeps the ICC profile).
 
 ## FAQ
@@ -149,7 +153,7 @@ LocalPix avoids all of that.
 Yes — open the **Transforms** section in the app (collapsed by default; click the chevron). You can resize (max dimension, percentage, or exact dimensions), rotate in 90° increments, flip horizontally or vertically, crop to a fixed aspect ratio (1:1, 4:3, 3:2, 16:9, or custom), and choose a resampling kernel. Transforms apply in a fixed order — crop → orient → resize — so the result is predictable. Global transforms apply to every file; the pencil button on a file row opens per-file settings (format, options, and transforms) that override the globals for just that file.
 
 **Can I crop to an exact region instead of an aspect ratio?**
-Yes — open a file's per-file settings (pencil button) and click **Crop…** in the Transforms section. Drag to select the region (corner/edge handles, optional aspect lock, live pixel readout); the selection is stored in source pixels and applied before any rotation or resize. Manual crop needs a format the browser can preview (not PSD/HEIF/TIFF/BMP/PDF/RAW).
+Yes — open a file's per-file settings (pencil button) and click **Crop…** in the Transforms section. Drag to select the region (corner/edge handles, optional aspect lock, live pixel readout); the selection is stored in source pixels and applied before any rotation or resize. Manual crop needs a format the browser can preview (not PSD, HEIF, TIFF, BMP, PDF, JPEG 2000, OpenEXR, or RAW).
 
 **Can I convert an animated GIF to WebP or AVIF?**
 Yes, and back again. Pick the output format and convert as usual; the animation is kept by default. See [Animated images](#animated-images) for the frame rate, loop, and frame options.
@@ -175,10 +179,12 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 ## For developers
 
-LocalPix is an Electron app wrapping a Node.js HTTP server. The renderer is a single hand-written HTML file (no build step). The conversion engine is a hybrid of two image libraries:
+LocalPix is an Electron app wrapping a Node.js HTTP server. The renderer is a single hand-written HTML file (no build step). The conversion engine is a mix of four libraries:
 
 - **[sharp](https://sharp.pixelplumbing.com/)** — native libvips bindings, used for the hot path (JPEG, PNG, WebP, AVIF, GIF, TIFF). Fast and battle-tested.
-- **[@imagemagick/magick-wasm](https://github.com/dlemstra/magick-wasm)** — ImageMagick compiled to WebAssembly, used for everything else (HEIC, PSD, BMP, JPEG XL, and future formats). Slower than sharp on common formats but supports ~270 formats out of the box.
+- **[@imagemagick/magick-wasm](https://github.com/dlemstra/magick-wasm)** — ImageMagick compiled to WebAssembly, used for HEIC, PSD, BMP, JPEG XL, JPEG 2000, and OpenEXR. Slower than sharp on common formats but supports ~270 formats out of the box.
+- **[mupdf](https://mupdf.com/)** — renders PDF pages.
+- **[flashraw](https://www.npmjs.com/package/flashraw)** — decodes camera RAW files, compiled to WebAssembly.
 
 Adding a new format is one dispatch table entry per side (server + frontend config). No new dependencies needed.
 
@@ -210,12 +216,12 @@ LocalPix/
 
 ### Requirements
 
-- [Node.js](https://nodejs.org/) v18+ and npm
+- [Node.js](https://nodejs.org/) v20.9+ and npm
 
 ### Run from source
 
 ```bash
-git clone https://github.com/zingiber96/WEBPConvert.git localpix
+git clone https://github.com/zingiber96/LocalPix.git localpix
 cd localpix
 npm install
 
@@ -239,12 +245,17 @@ Output lands in `release/`. macOS builds require macOS. Windows builds cross-com
 Local builds are for development. **Actual releases are built by GitHub Actions** so they're reproducible and platform-correct — see [`.github/workflows/release.yml`](.github/workflows/release.yml).
 
 ```bash
-# 1. Bump version in package.json + add a `## [x.y.z]` section to CHANGELOG.md
-# 2. Commit + push to main
-# 3. Tag and push the tag
+# 1. On dev: bump the version in package.json, package-lock.json and the
+#    footer of public/index.html, and date the CHANGELOG.md section
+# 2. On dev: check README.md against the new version (formats, options,
+#    install steps, system requirements, screenshots in docs/)
+# 3. Prepare the same update for localpix.org in the LocalPix-Site repo
+# 4. Merge dev into main with a pull request, then tag that commit
 git tag vx.y.z
-git push origin main --tags
+git push origin vx.y.z
 ```
+
+**Every release updates this README and the [LocalPix-Site](https://github.com/zingiber96/LocalPix-Site) repo.** A release isn't finished until both describe the new version. Merge the site update once the release is published, so the site never describes a version people can't download yet.
 
 A few minutes later, a **draft release** appears in the Releases page with the DMG + EXE attached and release notes auto-extracted from CHANGELOG.md. Review the draft, then click Publish.
 
@@ -275,9 +286,11 @@ When you add interface text, wrap it in `t('…')` (or `tn('{n} file', '{n} file
 | Package | Purpose |
 |---|---|
 | `express` | HTTP server |
+| `express-rate-limit` | Brake on runaway local scripts |
 | `multer` | Multipart upload handling |
 | `sharp` | Native image processing for the hot path |
 | `@imagemagick/magick-wasm` | WASM ImageMagick for the long-tail formats |
+| `mupdf` | Renders PDF pages |
 | `flashraw` | WASM decoder for camera RAW files |
 
 ### Contributing
