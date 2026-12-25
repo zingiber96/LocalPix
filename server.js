@@ -10,6 +10,8 @@ const path = require('path');
 const fs = require('fs');
 const magick = require('./lib/magick');
 const pdf = require('./lib/pdf');
+const animation = require('./lib/animation');
+const raw = require('./lib/raw');
 
 // Output dir and port are configurable so the same server can run as a
 // standalone process (`npm start`) or be embedded in the Electron app.
@@ -19,7 +21,7 @@ const pdf = require('./lib/pdf');
 // WEBPConvert release is no longer recognized (two renames is enough).
 //
 // outputDir is mutable at runtime so the Electron host can update it when
-// the user picks a new folder via the native dialog. Web/Docker mode reads
+// the user picks a new folder via the native dialog. Web mode reads
 // the env var at startup and never reassigns.
 let outputDir =
   process.env.LOCALPIX_OUTPUT_DIR ||
@@ -54,10 +56,10 @@ function setOutputDir(newDir) {
 //
 // Decode strategy: sharp handles the formats its prebuilt libvips reads
 // natively (JPEG/PNG/WebP/AVIF/GIF/TIFF — see SHARP_NATIVE_SOURCES below).
-// Everything else (HEIF, PSD, BMP, and any future addition like JXL/JP2/EXR/
-// RAW) is routed through magick-wasm (lib/magick.js), which decodes to raw
-// RGBA that we hand back to sharp for the rest of the pipeline. This unifies
-// what used to be four bespoke decoder libraries (ag-psd, heic-decode,
+// Everything else (HEIF, PSD, BMP, JXL, JP2, EXR) is routed through
+// magick-wasm (lib/magick.js), which decodes to raw RGBA that we hand back to
+// sharp for the rest of the pipeline. PDF and camera RAW have decoders of
+// their own (lib/pdf.js, lib/raw.js). This unifies what used to be four bespoke decoder libraries (ag-psd, heic-decode,
 // libheif-js, bmp-js) into one consistent code path.
 //
 // HEIF policy: we accept .heic/.heif (HEVC-in-HEIF) as input. We do NOT
@@ -77,11 +79,8 @@ const INPUT_MIMES = new Set([
   'image/jp2', 'image/jpx', 'image/jpm',
   'image/x-exr', 'image/exr', 'image/aces',
   'application/pdf',
-  // Note: RAW camera formats (NEF/CR2/DNG/ARW/etc.) were investigated for
-  // v1.2 — magick-wasm "accepts" them but only extracts the tiny embedded
-  // preview (typically 160×120), not the full demosaiced sensor data. That
-  // would surprise users expecting their full image, so RAW input stays
-  // deferred until we wire a real RAW decoder (libraw-wasm or similar).
+  // Camera RAW files are matched by extension only (raw.EXTENSIONS): browsers
+  // send no MIME type for most of them, and image/tiff for some.
 ]);
 const INPUT_EXTS = new Set([
   '.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif',
@@ -90,6 +89,7 @@ const INPUT_EXTS = new Set([
   '.jxl', '.pdf',
   '.jp2', '.j2k', '.jpf', '.jpx',
   '.exr',
+  ...raw.EXTENSIONS,
 ]);
 
 // -- Small helpers ------------------------------------------------------------
@@ -109,10 +109,11 @@ function parseHexColor(s) {
 
 // detectSourceKind: which decoder path do we take?
 // Returns one of: jpeg, png, webp, avif, gif, heif, tiff, bmp, svg, psd, jxl,
-// jp2, exr, pdf, unknown.
+// jp2, exr, pdf, raw, unknown.
 function detectSourceKind(file) {
   const ext = path.extname(file.originalname || '').toLowerCase();
   const mime = (file.mimetype || '').toLowerCase();
+  if (raw.EXTENSIONS.has(ext)) return 'raw';
   if (ext === '.pdf' || mime === 'application/pdf') return 'pdf';
   if (ext === '.psd' || mime.includes('photoshop') || mime === 'application/psd') return 'psd';
   if (ext === '.bmp' || mime === 'image/bmp') return 'bmp';
@@ -147,7 +148,7 @@ const SHARP_NATIVE_SOURCES = new Set([
 // Build a sharp pipeline from the uploaded buffer. SVG keeps its density-
 // aware decode; sharp-native formats pass through unchanged; everything else
 // is decoded by magick-wasm to raw RGBA and re-entered into sharp's pipeline.
-async function buildSourcePipeline(file, sourceKind, { density, pdfPage }) {
+async function buildSourcePipeline(file, sourceKind, { density, pdfPage, keepMetadata }) {
   if (sourceKind === 'svg') {
     return sharp(file.buffer, { density });
   }
@@ -159,11 +160,26 @@ async function buildSourcePipeline(file, sourceKind, { density, pdfPage }) {
     return sharp(png);
   }
 
+  if (sourceKind === 'raw') {
+    const { width, height, data, exif } = await raw.decodeToRawRgba(file.buffer);
+    // Every pixel is opaque, so drop the alpha channel.
+    const pipeline = sharp(data, { raw: { width, height, channels: 4 } }).removeAlpha();
+    // Decoded pixels carry no metadata, so put it back if it's wanted.
+    return keepMetadata ? pipeline.withExif(exif) : pipeline;
+  }
+
+  // sharp reads still AVIF but refuses image sequences (major brand 'avis'),
+  // so an animated one gets its first frame from magick-wasm.
+  if (sourceKind === 'avif' && file.buffer.toString('latin1', 8, 12) === 'avis') {
+    const { width, height, frames } = await magick.decodeSequence(file.buffer, 0, 1);
+    return sharp(frames[0], { raw: { width, height, channels: 4 } });
+  }
+
   if (SHARP_NATIVE_SOURCES.has(sourceKind)) {
     return sharp(file.buffer);
   }
 
-  // heif, psd, bmp — and any future v1.x format (jxl, jp2, exr, raw, …).
+  // heif, psd, bmp, jxl, jp2, exr — and any future format magick-wasm reads.
   // See lib/magick.js for the wrapper; Phase 0 validation report for the
   // per-format gating decisions and known limitations (no Ghostscript so
   // PDF input needs a separate decoder; HEIC output stays excluded).
@@ -443,7 +459,10 @@ function applyMetadataOptions(pipeline, opts) {
 // immediately before it touches the filesystem in the {n}-collision probe
 // below. Closes CodeQL's path-injection alert structurally, mirroring
 // resolveOutputPath()'s defensive re-normalization.
-function renderFilenameStem(template, tokens, ext) {
+//
+// `suffix` is text the caller will add after the stem (frame numbers), so
+// the {n} probe looks for the names that will really be written.
+function renderFilenameStem(template, tokens, ext, suffix = '') {
   const safeName = sanitizeStem(tokens.name);
   let stem = String(template)
     .replaceAll('{name}', safeName)
@@ -459,7 +478,7 @@ function renderFilenameStem(template, tokens, ext) {
     const dir = path.resolve(outputDir);
     for (let n = 1; n < 100000; n++) {
       const candidate = path.basename(stem.replaceAll('{n}', String(n)));
-      if (!fs.existsSync(path.join(dir, `${candidate}.${ext}`))) return candidate;
+      if (!fs.existsSync(path.join(dir, `${candidate}${suffix}.${ext}`))) return candidate;
     }
     // Pathological: 100k collisions — fall through with n stripped and let
     // resolveOutputPath()'s timestamp suffix disambiguate.
@@ -500,8 +519,12 @@ function localDateStr() {
 // v1 decisions captured here for future maintainers:
 //   * Target format + options are GLOBAL (one selection per batch).
 //     Per-file overrides are a v1.1 candidate.
-//   * Animated GIF/WebP inputs are flattened to the first frame for every
-//     target. Frame-by-frame conversion is a v1.1 candidate.
+//   * Animated inputs are flattened to the first frame unless the request
+//     carries an `animation` field (v1.5; see the endpoint below).
+//
+// For an animation, ctx.animation holds { delay, loop } and the pipeline
+// holds every frame. GIF and WebP are the two sharp can encode that way;
+// animated AVIF has its own path in convertAnimation().
 const ENCODERS = {
   jpeg: {
     ext: 'jpg',
@@ -530,7 +553,7 @@ const ENCODERS = {
 
   webp: {
     ext: 'webp',
-    async encode(pipeline, opts) {
+    async encode(pipeline, opts, ctx) {
       const lossless = !!opts.lossless;
       const quality = clamp(opts.quality, 1, 100, 80);
       const effort = clamp(opts.effort, 0, 6, 4);
@@ -538,7 +561,7 @@ const ENCODERS = {
       // byte-identical output with the pre-LocalConvert WebP defaults
       // (which were inherited unchanged by LocalConvert and now LocalPix).
       return applyMetadataOptions(pipeline, opts)
-        .webp({ quality, lossless, effort, alphaQuality: 100 }).toBuffer();
+        .webp({ quality, lossless, effort, alphaQuality: 100, ...(ctx && ctx.animation) }).toBuffer();
     },
   },
 
@@ -616,12 +639,12 @@ const ENCODERS = {
 
   gif: {
     ext: 'gif',
-    async encode(pipeline, opts) {
+    async encode(pipeline, opts, ctx) {
       const colours = clamp(opts.colors, 2, 256, 256);
       const effort = clamp(opts.effort, 1, 10, 7);
       const loop = clamp(opts.loop, 0, 65535, 0);
       return applyMetadataOptions(pipeline, opts)
-        .gif({ colours, effort, loop }).toBuffer();
+        .gif({ colours, effort, loop, ...(ctx && ctx.animation) }).toBuffer();
     },
   },
 
@@ -689,6 +712,65 @@ const ENCODERS = {
   },
 };
 
+// -- Animation (v1.5) ---------------------------------------------------------
+// The request opts in with an `animation` form field:
+//   { mode: 'keep' | 'frames', every, fps, loop }
+//     keep    animated GIF/WebP/AVIF in, animated GIF/WebP/AVIF out
+//     frames  each chosen frame becomes its own file, in any output format
+//     every   keep one frame in this many (default 1)
+//     fps     maximum frame rate (default 0, no limit)
+//     loop    times to play, 0 for forever (default: same as the source)
+// Without the field, or for a still, nothing below runs and the original
+// single-image path handles the request unchanged.
+function parseAnimationRequest(raw) {
+  if (!raw) return null;
+  const a = JSON.parse(raw);
+  if (!a || !['keep', 'frames'].includes(a.mode)) return null;
+  return {
+    mode: a.mode,
+    every: clamp(a.every, 1, 1000, 1),
+    fps: clamp(a.fps, 0, 1000, 0),
+    loop: a.loop == null ? null : clamp(a.loop, 0, 65535, 0),
+  };
+}
+
+// Convert a whole animation to one animated file.
+async function convertAnimation(file, sourceKind, info, request, { targetFormat, opts, transforms }) {
+  const { index, delay } = animation.planFrames(info.delays, { ...request, target: targetFormat });
+  const timing = { delay, loop: request.loop ?? info.loop };
+  const count = index.length;
+  const transform = transforms ? (p) => applyTransforms(p, transforms) : null;
+
+  // Every frame kept as it is, between two formats sharp handles: let it
+  // stream the file straight through.
+  if (!transform && count === info.frames && sourceKind !== 'avif' && targetFormat !== 'avif') {
+    const buffer = await ENCODERS[targetFormat]
+      .encode(animation.openWhole(file.buffer), opts, { animation: timing });
+    return { buffer, count, outDims: { width: info.width, height: info.height } };
+  }
+
+  const frames = animation.readFrames(file.buffer, sourceKind, info, index, transform);
+  if (count === 1) {
+    // Skipping left a single frame, so save it as the still image it now is.
+    const { value: frame } = await frames.next();
+    await frames.return();
+    const buffer = await ENCODERS[targetFormat].encode(animation.openFrame(frame), opts, {});
+    return { buffer, count, outDims: { width: frame.width, height: frame.height } };
+  }
+  if (targetFormat === 'avif') {
+    const { buffer, width, height } = await animation.encodeAvif(frames, {
+      ...timing,
+      count,
+      quality: clamp(opts.quality, 1, 100, 50),
+      effort: clamp(opts.effort, 0, 9, 4),
+    });
+    return { buffer, count, outDims: { width, height } };
+  }
+  const { pipeline, width, height } = await animation.joinFrames(frames, count);
+  const buffer = await ENCODERS[targetFormat].encode(pipeline, opts, { animation: timing });
+  return { buffer, count, outDims: { width, height } };
+}
+
 // -- App factory --------------------------------------------------------------
 function createApp() {
   if (!fs.existsSync(outputDir)) {
@@ -728,45 +810,91 @@ function createApp() {
     };
   }
 
+  // Only this computer can reach the server, but that includes every web page
+  // open in a browser on it. Answer LocalPix's own page and local programs
+  // such as curl, and nobody else. A page can't forge these headers.
+  app.use((req, res, next) => {
+    const { host = '', origin, 'sec-fetch-site': site } = req.headers;
+    const isLocalName = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(host);
+    const isOwnOrigin = !origin || origin === `http://${host}`;
+    // Following a link to LocalPix from another site is fine. Using its API
+    // from there is not.
+    const isOtherSite = req.path.startsWith('/api/') && site && !['same-origin', 'none'].includes(site);
+    if (isLocalName && isOwnOrigin && !isOtherSite) return next();
+    res.status(403).json({ error: 'LocalPix only answers its own page.' });
+  });
+
   app.use(express.static(path.join(__dirname, 'public')));
 
-  function resolveOutputPath(baseName) {
-    // Read outputDir at call time, not at app-creation time, so changes via
-    // setOutputDir() take effect on the next conversion without a restart.
-    //
-    // Defensive normalization: baseName originates from req.file.originalname
-    // (via path.parse(name).name upstream). Re-basename here strips any path
-    // components a single sanitization layer might miss (null bytes, mixed
-    // separators on different OSes, etc.) and then verify the resolved path
-    // actually lands inside outputDir before writing.
-    const safeName = path.basename(String(baseName));
-    if (!safeName || safeName === '.' || safeName === '..') {
-      throw new Error('Invalid output filename');
-    }
-    const outputDirAbs = path.resolve(outputDir);
-    const candidate = path.resolve(outputDirAbs, safeName);
-    if (
-      candidate !== outputDirAbs &&
-      !candidate.startsWith(outputDirAbs + path.sep)
-    ) {
-      throw new Error('Invalid output filename');
-    }
+  // Full path of a file directly inside the output folder, or null when the
+  // name would lead anywhere else.
+  //
+  // Names come from the upload or the URL. basename() strips any path
+  // components a single sanitization layer might miss (null bytes, mixed
+  // separators on different OSes, etc.); then check where the result lands.
+  // Compare folders rather than prefixes: a drive's root ("E:\") already
+  // ends in a separator.
+  //
+  // Reads outputDir at call time, not at app-creation time, so changes via
+  // setOutputDir() take effect on the next request without a restart.
+  function pathInOutputDir(name, folder = outputDir) {
+    const dir = path.resolve(folder);
+    const full = path.resolve(dir, path.basename(String(name)));
+    return full !== dir && path.dirname(full) === dir ? full : null;
+  }
+
+  function resolveOutputPath(baseName, folder) {
+    const candidate = pathInOutputDir(baseName, folder);
+    if (!candidate) throw new Error('Invalid output filename');
     if (!fs.existsSync(candidate)) return candidate;
-    const ts = Date.now();
-    const ext = path.extname(safeName);
-    const stem = path.basename(safeName, ext);
-    return path.join(outputDirAbs, `${stem}_${ts}${ext}`);
+    const { dir, name, ext } = path.parse(candidate);
+    return path.join(dir, `${name}_${Date.now()}${ext}`);
+  }
+
+  // Save chosen frames of an animation as separate files: name-f001.png,
+  // name-f002.png and so on, numbered in output order so the set imports
+  // cleanly as an image sequence.
+  async function extractFrames(file, sourceKind, info, request, { encoder, opts, transforms, stemFor }) {
+    const { index } = animation.planFrames(info.delays, request);
+    const transform = transforms ? (p) => applyTransforms(p, transforms) : null;
+    const digits = Math.max(3, String(index.length).length);
+    const suffix = (n) => `-f${String(n).padStart(digits, '0')}`;
+    const folder = outputDir; // one folder for the whole set, even if it changes meanwhile
+
+    const written = [];
+    let stem = null;
+    try {
+      for await (const frame of animation.readFrames(file.buffer, sourceKind, info, index, transform)) {
+        const ctx = { sourceKind };
+        const buffer = await encoder.encode(animation.openFrame(frame), opts, ctx);
+        if (stem === null) {
+          stem = await stemFor(buffer, ctx.outDims, suffix(1));
+          // If these names are taken, move the whole set to a new stem, so
+          // two runs don't end up interleaved.
+          const taken = index.some((_, i) =>
+            fs.existsSync(path.join(path.resolve(folder), path.basename(`${stem}${suffix(i + 1)}.${encoder.ext}`))));
+          if (taken) stem = `${stem}_${Date.now()}`;
+        }
+        const outputPath = resolveOutputPath(`${stem}${suffix(written.length + 1)}.${encoder.ext}`, folder);
+        fs.writeFileSync(outputPath, buffer);
+        written.push({ path: outputPath, size: buffer.length });
+      }
+    } catch (err) {
+      // Don't leave half a set behind.
+      for (const f of written) fs.rmSync(f.path, { force: true });
+      throw err;
+    }
+    return written.map((f) => ({ convertedName: path.basename(f.path), convertedSize: f.size }));
   }
 
   // -- Rate limiters ----------------------------------------------------------
-  // The server binds to 127.0.0.1 only, so the actual threat surface is "a
-  // malicious local webpage that has discovered our loopback port and is
-  // flooding it." Permissive limits — set far above any legitimate human use
-  // but tight enough to neuter a runaway script. Standard headers so the
-  // frontend (or a future CLI) can read the rate state.
+  // A brake on a runaway local script, set above what a batch can reach. The
+  // page converts one file at a time, but a small photo or PDF page can take
+  // only a few hundredths of a second. Standard headers so the frontend (or a
+  // future CLI) can read the rate state.
   const convertLimiter = rateLimit({
     windowMs: 60 * 1000,   // 1 minute window
-    limit: 100,            // 100 conversions / minute / IP
+    limit: 6000,           // 100 conversions a second
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     message: { error: 'Too many conversion requests. Please slow down.' },
@@ -829,6 +957,9 @@ function createApp() {
       try {
         opts = JSON.parse(req.body.options);
       } catch (e) {
+        opts = null;
+      }
+      if (!opts || typeof opts !== 'object') {
         return res.status(400).json({ error: 'Invalid options JSON' });
       }
     }
@@ -861,6 +992,13 @@ function createApp() {
     const pdfPage = clamp(req.body.pdfPage, 1, 100000, 1);
     const sourceKind = detectSourceKind(req.file);
 
+    let animationRequest;
+    try {
+      animationRequest = parseAnimationRequest(req.body.animation);
+    } catch (e) {
+      return res.status(400).json({ error: 'Invalid animation JSON' });
+    }
+
     const originalStem = path.parse(req.file.originalname).name;
     // Output filename template (v1.4). Absent/blank/'{name}' → the historical
     // `originalStem.ext` naming, so existing callers see no change.
@@ -868,34 +1006,65 @@ function createApp() {
       ? req.body.filenameTemplate.trim()
       : '';
 
+    // Name an output from the template. Dimensions are only looked up when a
+    // token needs them; outDims covers outputs sharp can't re-read.
+    const stemFor = async (outputBuffer, outDims, suffix = '') => {
+      if (!filenameTemplate || filenameTemplate === '{name}') return originalStem;
+      let dims = outDims || null;
+      if (!dims && /\{(width|height)\}/.test(filenameTemplate)) {
+        try {
+          const m = await sharp(outputBuffer).metadata();
+          dims = { width: m.width, height: m.height };
+        } catch (e) {
+          // Output not sharp-readable and encoder didn't report dims —
+          // the tokens render as empty rather than failing the convert.
+        }
+      }
+      return renderFilenameStem(filenameTemplate, {
+        name: originalStem,
+        format: encoder.ext,
+        date: localDateStr(),
+        width: dims ? dims.width : null,
+        height: dims ? dims.height : null,
+      }, encoder.ext, suffix);
+    };
+
     try {
-      let pipeline = await buildSourcePipeline(req.file, sourceKind, { density, pdfPage });
-      pipeline = await applyTransforms(pipeline, transforms);
+      const animated = animationRequest
+        ? await animation.probe(req.file.buffer, sourceKind)
+        : null;
+
+      if (animated && animationRequest.mode === 'frames') {
+        const files = await extractFrames(req.file, sourceKind, animated, animationRequest,
+          { encoder, opts, transforms, stemFor });
+        return res.json({
+          originalName: req.file.originalname,
+          originalSize: req.file.size,
+          convertedName: files[0].convertedName,
+          convertedSize: files.reduce((sum, f) => sum + f.convertedSize, 0),
+          files,
+        });
+      }
+
       // ctx lets encoders report the encoded dimensions (outDims) for outputs
       // sharp can't re-read (BMP, JXL, ICO) so {width}/{height} still resolve.
       const ctx = { sourceKind };
-      const outputBuffer = await encoder.encode(pipeline, opts, ctx);
-
-      let stem = originalStem;
-      if (filenameTemplate && filenameTemplate !== '{name}') {
-        let dims = ctx.outDims || null;
-        if (!dims && /\{(width|height)\}/.test(filenameTemplate)) {
-          try {
-            const m = await sharp(outputBuffer).metadata();
-            dims = { width: m.width, height: m.height };
-          } catch (e) {
-            // Output not sharp-readable and encoder didn't report dims —
-            // the tokens render as empty rather than failing the convert.
-          }
-        }
-        stem = renderFilenameStem(filenameTemplate, {
-          name: originalStem,
-          format: encoder.ext,
-          date: localDateStr(),
-          width: dims ? dims.width : null,
-          height: dims ? dims.height : null,
-        }, encoder.ext);
+      let outputBuffer;
+      let frameCount;
+      if (animated && animation.ANIMATED_FORMATS.includes(targetFormat)) {
+        const result = await convertAnimation(req.file, sourceKind, animated, animationRequest,
+          { targetFormat, opts, transforms });
+        outputBuffer = result.buffer;
+        frameCount = result.count;
+        ctx.outDims = result.outDims;
+      } else {
+        let pipeline = await buildSourcePipeline(req.file, sourceKind,
+          { density, pdfPage, keepMetadata: !opts._stripMetadata });
+        pipeline = await applyTransforms(pipeline, transforms);
+        outputBuffer = await encoder.encode(pipeline, opts, ctx);
       }
+
+      const stem = await stemFor(outputBuffer, ctx.outDims);
       const outputPath = resolveOutputPath(`${stem}.${encoder.ext}`);
       fs.writeFileSync(outputPath, outputBuffer);
 
@@ -904,6 +1073,7 @@ function createApp() {
         originalSize: req.file.size,
         convertedName: path.basename(outputPath),
         convertedSize: outputBuffer.length,
+        ...(frameCount && { frameCount }),
       });
     } catch (err) {
       console.error('Conversion error:', err.message);
@@ -912,12 +1082,8 @@ function createApp() {
   });
 
   app.get('/api/download/:filename', downloadLimiter, (req, res) => {
-    // path.basename strips any path components from the request param.
-    // Belt-and-braces: verify the resolved path stays inside outputDir.
-    const filename = path.basename(req.params.filename);
-    const outputDirAbs = path.resolve(outputDir);
-    const filePath = path.resolve(outputDirAbs, filename);
-    if (!filePath.startsWith(outputDirAbs + path.sep)) {
+    const filePath = pathInOutputDir(req.params.filename);
+    if (!filePath) {
       return res.status(400).json({ error: 'Invalid filename.' });
     }
 
@@ -925,7 +1091,7 @@ function createApp() {
       return res.status(404).json({ error: 'File not found.' });
     }
 
-    res.download(filePath, filename);
+    res.download(filePath, path.basename(filePath));
   });
 
   // JSON error handler — converts multer fileFilter rejections and the like

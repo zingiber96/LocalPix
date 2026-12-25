@@ -20,7 +20,8 @@ Convert between JPEG, PNG, WebP, AVIF, JPEG XL, JPEG 2000, OpenEXR, GIF, TIFF, B
 - **It's local.** Your images never leave your computer. No upload, no account, no telemetry.
 - **It's free and open source.** Use it for personal or commercial work; no subscriptions, no watermarks.
 - **It's fast.** Native image processing — typical conversions are done in milliseconds.
-- **It supports the formats you actually have.** Read 13 formats including iPhone HEIC, Photoshop PSD, SVG, PDF, JPEG 2000, and OpenEXR. Write 11, including modern ones like AVIF and JPEG XL.
+- **It supports the formats you actually have.** Read 14 formats including camera RAW, iPhone HEIC, Photoshop PSD, SVG, PDF, JPEG 2000, and OpenEXR. Write 11, including modern ones like AVIF and JPEG XL.
+- **It keeps animations moving.** Convert between animated GIF, WebP, and AVIF, or save the frames as separate images.
 - **It handles batches.** Drop a whole folder, convert everything at once. Per-format quality controls, privacy controls, a max-file-size cap, custom output folder.
 - **Updates on your terms.** A manual **Check for updates** button in the footer — one anonymous version check when you click it, never in the background.
 
@@ -52,20 +53,22 @@ Intel Macs and Windows ARM aren't in the default release but can be built from s
 1. Double-click the installer (`LocalPix Setup *.exe`).
 2. **Windows may show** *"Windows protected your PC"* via SmartScreen.
    - Click **More info**, then **Run anyway**.
-3. The installer drops LocalPix into your user folder — no admin password needed.
+3. Pick where to install LocalPix, or keep the suggested spot in your user folder — no admin password needed either way, as long as you can write to the folder. LocalPix always gets a folder of its own, so if you pick one that already has files in it, the app goes in a `LocalPix` subfolder.
 
 > Same story as the macOS warning. SmartScreen flags software that hasn't been signed with a $300+ Windows code-signing certificate. LocalPix is genuine; it just hasn't paid for the sticker.
 
 ## How to use it
 
 1. **Drag images** into the drop zone, or click to browse.
-2. **Pick an output format** from the row of buttons (alphabetical: AVIF, BMP, GIF, ICO, JPEG, JPEG XL, PNG, TIFF, WebP).
+2. **Pick an output format** from the row of buttons (alphabetical: AVIF, BMP, GIF, ICO, JPEG, JPEG XL, PNG, TIFF, WebP). Hover over any file type to see what it is good for.
 3. **Tweak quality, effort, or other options** if you want — defaults are sensible for everyday use.
 4. **Click Convert** on a file row or **Convert All** for a batch.
 
 Converted files land in `~/Documents/LocalPix/` by default. Click **Change…** next to the output folder to pick somewhere else; LocalPix remembers your choice between launches.
 
 **Max file size** — the slider under the drop zone caps how large a file can be added (default **250 MB**, up to 2 GB or no limit). Files are held in memory while they convert, so a cap keeps one giant file from slowing down or freezing the app on machines with less RAM; anything over the cap is skipped at drop time. Hover the **?** next to the label for the short version.
+
+**Language** — LocalPix comes in English, German, Spanish, French, Brazilian Portuguese, Japanese and Simplified Chinese. It follows your system's language; the menu at the top right switches at any time. Everything except English is machine translated and hasn't been checked by a native speaker, so there may be mistakes. If you spot one, please [report it](https://github.com/zingiber96/LocalPix/issues/new) or [fix it](#translating).
 
 ## Checking for updates
 
@@ -75,15 +78,36 @@ LocalPix never checks for updates on its own — that would be a network call yo
 
 ### Inputs (formats LocalPix can read)
 
-JPEG · PNG · WebP · AVIF · GIF · **HEIF/HEIC** · TIFF · BMP · **SVG** · **PSD** · **PDF** · **JPEG 2000** · **OpenEXR**
+JPEG · PNG · WebP · AVIF · GIF · **HEIF/HEIC** · TIFF · BMP · **SVG** · **PSD** · **PDF** · **JPEG 2000** · **OpenEXR** · **camera RAW**
 
 PDF input renders one page per conversion (pick the page with the **PDF page
 to convert** field that appears when a PDF is in the list). Pages are
 rasterised at 192 dpi via [MuPDF](https://mupdf.com/), fully offline.
 
+Animated GIF, WebP, and AVIF files are read with all their frames. See
+[Animated images](#animated-images).
+
+Camera RAW covers DNG (including iPhone ProRAW), Canon CR2/CR3/CRW, Nikon
+NEF/NRW, Sony ARW/SR2/SRF, Fujifilm RAF, Panasonic RW2, Olympus ORF, Pentax
+PEF, and more. See [the FAQ](#faq) for what to expect.
+
 ### Outputs (formats LocalPix can save as)
 
 JPEG · PNG · WebP · AVIF · **JPEG XL** · **JPEG 2000** · **OpenEXR** · GIF · TIFF · BMP · ICO
+
+## Animated images
+
+GIF, WebP, and AVIF can all hold an animation, and LocalPix converts between them with the timing, loop count, and transparency intact. When an animated file is in the list, an **Animation** group appears under the format options:
+
+- **Animated files** — keep the animation, convert only the first frame, or save the frames as separate files (`name-f001.png`, `name-f002.png`, …) in any output format.
+- **Max frame rate** and **Frames to keep** — drop frames to make a smaller file. The animation still runs for the same length of time.
+- **Loop** — same as the source, forever, or a set number of plays.
+
+The play button on a file row opens a preview of the original, the frames your settings would keep, and the converted file. Formats that can't hold an animation, such as JPEG and PNG, use the first frame unless you choose to save the frames.
+
+Animated AVIF makes small files but is slow to encode. Small clips take seconds; long or large ones can take minutes. Fewer frames or a smaller size will speed it up. GIF stops at 50 frames per second, so a faster source loses some frames when saved as GIF. Frames can be up to 64 megapixels, about twice the size of 8K video.
+
+Turning **Strip metadata** off has no effect on animated AVIF, or on animations that are resized, cropped or have frames dropped. Those are rebuilt frame by frame, without the original metadata.
 
 ## Privacy controls
 
@@ -125,13 +149,19 @@ LocalPix avoids all of that.
 Yes — open the **Transforms** section in the app (collapsed by default; click the chevron). You can resize (max dimension, percentage, or exact dimensions), rotate in 90° increments, flip horizontally or vertically, crop to a fixed aspect ratio (1:1, 4:3, 3:2, 16:9, or custom), and choose a resampling kernel. Transforms apply in a fixed order — crop → orient → resize — so the result is predictable. Global transforms apply to every file; the pencil button on a file row opens per-file settings (format, options, and transforms) that override the globals for just that file.
 
 **Can I crop to an exact region instead of an aspect ratio?**
-Yes — open a file's per-file settings (pencil button) and click **Crop…** in the Transforms section. Drag to select the region (corner/edge handles, optional aspect lock, live pixel readout); the selection is stored in source pixels and applied before any rotation or resize. Manual crop needs a format the browser can preview (not PSD/HEIF/TIFF/BMP/PDF).
+Yes — open a file's per-file settings (pencil button) and click **Crop…** in the Transforms section. Drag to select the region (corner/edge handles, optional aspect lock, live pixel readout); the selection is stored in source pixels and applied before any rotation or resize. Manual crop needs a format the browser can preview (not PSD/HEIF/TIFF/BMP/PDF/RAW).
+
+**Can I convert an animated GIF to WebP or AVIF?**
+Yes, and back again. Pick the output format and convert as usual; the animation is kept by default. See [Animated images](#animated-images) for the frame rate, loop, and frame options.
 
 **Can I control how output files are named?**
 Yes — the **Filename** field next to the output folder takes a template with tokens: `{name}` (original name), `{format}`, `{width}`, `{height}`, `{date}`, and `{n}` (auto-incrementing counter). For example `{name}-{width}x{height}` produces `photo-1920x1080.webp`. Leave it empty to keep the original filename.
 
-**Will it support [RAW camera files / other format]?**
-PDF input landed in v1.4 (rendered by MuPDF, one page per conversion). RAW input (DNG, CR2, NEF, ARW, etc.) was investigated for v1.2 — magick-wasm accepts the files but only extracts the small embedded preview thumbnail, not the full demosaiced sensor data, so it's deferred until a real RAW decoder (libraw-wasm or similar) lands in a future version. See [CHANGELOG.md](CHANGELOG.md) and [Issues](../../issues) for current status.
+**How does it handle camera RAW files?**
+LocalPix develops the full sensor data, not the small preview inside the file. It uses the camera's white balance and any lens corrections stored in the file, so the result is close to the camera's own JPEG but not identical; brightness and contrast can differ. Output is 8 bits per channel in sRGB. There are no exposure or color controls, so use a RAW editor when you need those. Photos over 55 megapixels skip the color noise reduction that smaller ones get, because it needs too much memory. If a file comes from a camera LocalPix can't read yet, the conversion stops with a message; please [open an issue](../../issues) with the camera model.
+
+**Will it support [other format]?**
+See [ROADMAP.md](ROADMAP.md) and [Issues](../../issues) for what's planned.
 
 **What's new in this version?**
 See [CHANGELOG.md](CHANGELOG.md).
@@ -157,12 +187,21 @@ Adding a new format is one dispatch table entry per side (server + frontend conf
 ```
 LocalPix/
 ├── server.js              # Express server + ENCODERS dispatch table
-├── lib/magick.js          # Lazy-init wrapper around magick-wasm
+├── lib/
+│   ├── magick.js          # Lazy-init wrapper around magick-wasm
+│   ├── pdf.js             # PDF page rendering (MuPDF)
+│   ├── raw.js             # Camera RAW decoding (flashraw)
+│   ├── animation.js       # Reads and writes animated GIF, WebP and AVIF
+│   ├── avif-worker.js     # Worker thread for animated AVIF
+│   └── avis.js            # Animated AVIF file wrapper
 ├── electron/
 │   ├── main.js            # Electron main: window, menus, folder picker, dock-icon swap
 │   └── preload.js         # contextBridge → window.localpix IPC API
 ├── public/
-│   └── index.html         # Single-file frontend (vanilla JS, no build)
+│   ├── index.html         # Single-file frontend (vanilla JS, no build)
+│   ├── animation-core.js  # Animation headers and timing, shared with the server
+│   ├── i18n.js            # Language list and text lookup, shared with Electron
+│   └── i18n/              # One JSON file per translation
 ├── assets/                # Runtime icon variants (light/dark)
 ├── build/                 # Build-time icon source files
 ├── CHANGELOG.md
@@ -211,19 +250,6 @@ A few minutes later, a **draft release** appears in the Releases page with the D
 
 For testing the build pipeline without creating a release, use the **workflow_dispatch** trigger from the Actions tab — artifacts will be uploaded to the workflow run only.
 
-### Run as a headless server (Docker)
-
-For a server-only deployment without a desktop window:
-
-```bash
-docker compose up --build
-# or
-docker build -t localpix .
-docker run -p 3000:3000 -v "$(pwd)/output:/app/output" localpix
-```
-
-Open `http://localhost:3000`. Output files persist to the host's `./output` via bind mount.
-
 ### Adding a new output format
 
 1. Add an entry to `ENCODERS` in `server.js` (existing entries are good templates — sharp-native ones return `pipeline.format().toBuffer()`, magick-routed ones go through `lib/magick.js`).
@@ -231,6 +257,18 @@ Open `http://localhost:3000`. Output files persist to the host's `./output` via 
 3. Add a `<button>` to the segmented selector and an `<option>` to the hidden `<select>` (kept in sync alphabetically).
 
 That's it — the endpoint logic, dispatch, and per-file UI all flow from these three additions.
+
+### Translating
+
+Translations are plain JSON files in `public/i18n/`, with the English text on the left and the translation on the right.
+
+1. Copy `public/i18n/es.json` to `public/i18n/<code>.json` (`it.json`, `pt-PT.json`, …) and translate the right-hand side.
+2. Add the code and the language's own name to `LANGUAGES` in `public/i18n.js`.
+3. Run `node test/i18n.cjs`. It catches lost `{placeholders}` and lists anything not translated yet, which the app shows in English.
+
+If you speak one of the languages and have checked the whole file, take its code off `MACHINE_TRANSLATED` in `public/i18n.js`. That removes the "Machine translation" note from the footer for that language.
+
+When you add interface text, wrap it in `t('…')` (or `tn('{n} file', '{n} files', n)` when it counts something), or mark it with `data-i18n` in the HTML. The same test then lists it as needing a translation.
 
 ### Dependencies
 
@@ -240,6 +278,7 @@ That's it — the endpoint logic, dispatch, and per-file UI all flow from these 
 | `multer` | Multipart upload handling |
 | `sharp` | Native image processing for the hot path |
 | `@imagemagick/magick-wasm` | WASM ImageMagick for the long-tail formats |
+| `flashraw` | WASM decoder for camera RAW files |
 
 ### Contributing
 

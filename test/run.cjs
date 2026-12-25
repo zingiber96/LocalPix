@@ -15,6 +15,15 @@
 //   7. EXIF-rotated sources crop identically to their upright twins
 //      (the v1.4.3 auto-orient fix)
 //   8. /api/config reports the package.json version
+//   9. Animated GIF/WebP/AVIF keep their frames, timing, loop count and
+//      transparency; frame rate, frame skip and extraction do what they say;
+//      requests that don't ask for animation behave as before v1.5; and
+//      files with extreme or false header values convert or fail cleanly
+//  10. Camera RAW decodes at full size, upright and in the right colours, to
+//      every format; metadata is kept only on request; bad files fail cleanly
+//  11. Large batches, malformed options, a small file that claims to be a huge
+//      picture, downloads, and a drive's root as output folder
+//  12. Only LocalPix's own page and local programs can use the server
 //
 // Run:  npm test   (or: node test/run.cjs)
 // Exits non-zero if anything fails, so CI can gate on it.
@@ -22,11 +31,15 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const http = require('http');
 
 process.env.LOCALPIX_OUTPUT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'localpix-test-'));
 
 const sharp = require('sharp');
-const { startServer } = require('../server.js');
+const { startServer, setOutputDir } = require('../server.js');
+const { buildDng } = require('./raw-sample.cjs');
+const { parseAnimation, planFrames } = require('../public/animation-core.js');
+const { decodeSequence } = require('../lib/magick.js');
 
 const FIXTURES = path.join(__dirname, 'fixtures');
 
@@ -63,6 +76,57 @@ async function meanAbsDiff(a, b) {
   for (let i = 0; i < A.data.length; i++) sum += Math.abs(A.data[i] - B.data[i]);
   return sum / A.data.length;
 }
+
+// An animation of a red square stepping right over a transparent background,
+// as sharp's raw input. Frames before `opaqueUntil` get a solid background.
+const RED = [224, 32, 64, 255];
+function squareFrames({ width, height, count, step, opaqueUntil = 0 }) {
+  const data = Buffer.alloc(width * height * 4 * count);
+  for (let f = 0; f < count; f++) {
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const at = ((f * height + y) * width + x) * 4;
+        const left = (f * step) % (width - 16);
+        if (y >= 8 && y < 24 && x >= left && x < left + 16) data.set(RED, at);
+        else if (f < opaqueUntil) data.set([20, 60, 200, 255], at);
+      }
+    }
+  }
+  return sharp(data, { raw: { width, height: height * count, channels: 4, pageHeight: height } });
+}
+
+// Every frame of an animation as RGBA buffers, plus its header facts.
+async function readBack(bytes, kind) {
+  const info = parseAnimation(bytes, kind);
+  if (!info) return { frames: [], delays: [], loop: null };
+  let frames;
+  if (kind === 'avif') {
+    frames = (await decodeSequence(bytes, 0, info.frames)).frames;
+  } else {
+    const data = await sharp(bytes, { animated: true }).ensureAlpha().raw().toBuffer();
+    const size = data.length / info.frames;
+    frames = Array.from({ length: info.frames }, (_, i) => data.subarray(i * size, (i + 1) * size));
+  }
+  return { ...info, frames };
+}
+
+// Worst mean difference over frame pairs. Colour under fully transparent
+// pixels is ignored; encoders are free to change it.
+function worstFrameDiff(got, want) {
+  if (got.length !== want.length) return Infinity;
+  return Math.max(...got.map((a, i) => {
+    const b = want[i];
+    if (a.length !== b.length) return Infinity;
+    let sum = 0;
+    for (let p = 0; p < a.length; p += 4) {
+      sum += Math.abs(a[p + 3] - b[p + 3]);
+      if (b[p + 3]) for (let c = 0; c < 3; c++) sum += Math.abs(a[p + c] - b[p + c]);
+    }
+    return sum / a.length;
+  }));
+}
+
+const total = (list) => list.reduce((sum, n) => sum + n, 0);
 
 (async () => {
   const { port, server } = await startServer(0);
@@ -150,6 +214,289 @@ async function meanAbsDiff(a, b) {
     const cfg = await (await fetch(`http://127.0.0.1:${port}/api/config`)).json();
     const pkg = require('../package.json');
     check('config.version matches package.json', cfg.version === pkg.version, cfg.version);
+  }
+
+  // -- 9. Animation ----------------------------------------------------------
+  {
+    const MIME = { gif: 'image/gif', webp: 'image/webp', avif: 'image/avif' };
+    const keep = (extra) => ({ animation: JSON.stringify({ mode: 'keep', ...extra }) });
+    const delays = Array.from({ length: 12 }, (_, i) => (i % 2 ? 80 : 120));
+    const scene = squareFrames({ width: 81, height: 45, count: 12, step: 5 }); // odd size on purpose
+    const src = {
+      gif: await scene.clone().gif({ delay: delays, loop: 3 }).toBuffer(),
+      webp: await scene.clone().webp({ delay: delays, loop: 3, lossless: true }).toBuffer(),
+    };
+    const want = (await readBack(src.webp, 'webp')).frames;
+
+    // Header parsing agrees with sharp where sharp can read the file.
+    for (const kind of ['gif', 'webp']) {
+      const ours = parseAnimation(src[kind], kind);
+      const theirs = await sharp(src[kind], { animated: true }).metadata();
+      check(`${kind} header parse matches sharp`,
+        ours.frames === theirs.pages && ours.loop === theirs.loop
+          && String(ours.delays) === String(theirs.delay),
+        `${ours.frames} frames, loop ${ours.loop}`);
+    }
+
+    // Every pairing keeps frames, timing, loop count and transparency. The
+    // AVIF source is the GIF → AVIF result, so it covers reading ours back.
+    src.avif = (await convert(port, src.gif, 'a.gif', MIME.gif, 'avif', keep())).bytes;
+    for (const from of ['gif', 'webp', 'avif']) {
+      for (const to of ['gif', 'webp', 'avif']) {
+        const r = await convert(port, src[from], `rt.${from}`, MIME[from], to, keep());
+        const got = r.bytes ? await readBack(r.bytes, to) : { frames: [] };
+        const diff = worstFrameDiff(got.frames, want);
+        check(`animated ${from} → ${to}`,
+          r.status === 200 && diff < 4 && String(got.delays) === String(delays) && got.loop === 3,
+          `${got.frames.length} frames, loop ${got.loop}, worst frame diff ${diff.toFixed(2)}`);
+      }
+    }
+
+    // Long enough to be encoded in several segments and joined, with
+    // transparency starting partway through.
+    {
+      const long = squareFrames({ width: 48, height: 32, count: 70, step: 1, opaqueUntil: 50 });
+      const gif = await long.gif({ delay: Array(70).fill(40) }).toBuffer();
+      const r = await convert(port, gif, 'long.gif', MIME.gif, 'avif', keep());
+      const got = await readBack(r.bytes, 'avif');
+      const diff = worstFrameDiff(got.frames, (await readBack(gif, 'gif')).frames);
+      check('segmented AVIF joins cleanly', diff < 4 && got.loop === 0,
+        `${got.frames.length} frames, worst frame diff ${diff.toFixed(2)}`);
+    }
+
+    // Options.
+    {
+      const r = await convert(port, src.gif, 'fps.gif', MIME.gif, 'webp', keep({ fps: 5 }));
+      const got = await readBack(r.bytes, 'webp');
+      check('fps limit drops frames, keeps length',
+        got.frames.length === 6 && total(got.delays) === total(delays),
+        `${got.frames.length} frames, ${total(got.delays)} ms`);
+      const r2 = await convert(port, src.gif, 'every.gif', MIME.gif, 'gif', keep({ every: 3, loop: 0 }));
+      const got2 = await readBack(r2.bytes, 'gif');
+      check('frame skip + loop override',
+        worstFrameDiff(got2.frames, want.filter((_, i) => i % 3 === 0)) < 1
+          && total(got2.delays) === total(delays) && got2.loop === 0,
+        `${got2.frames.length} frames, loop ${got2.loop}`);
+      const plan = planFrames(Array(60).fill(1000 / 60), { target: 'gif' });
+      check('60 fps source fits GIF timing',
+        total(plan.delay) === 1000 && plan.delay.every((d) => d >= 20 && d % 10 === 0),
+        `${plan.index.length} frames, ${total(plan.delay)} ms`);
+    }
+
+    // Transforms reach every frame and match what a still gets.
+    {
+      const transforms = JSON.stringify({ rotate: 90, flip: { horizontal: true },
+        crop: { aspect: '1:1' }, resize: { mode: 'percentage', percentage: 50 } });
+      const anim = await convert(port, src.webp, 'tx.webp', MIME.webp, 'webp', { ...keep(), transforms });
+      const still = await convert(port, src.webp, 'tx.webp', MIME.webp, 'webp', { transforms });
+      const got = await readBack(anim.bytes, 'webp');
+      const first = await sharp(still.bytes).ensureAlpha().raw().toBuffer();
+      check('transforms on an animation match a still',
+        got.frames.length === 12 && worstFrameDiff([got.frames[0]], [first]) < 1,
+        `${got.width}x${got.height}`);
+    }
+
+    // Frame extraction, including keeping a second run's files together.
+    {
+      const frames = { animation: JSON.stringify({ mode: 'frames', every: 4 }) };
+      const r = await convert(port, src.avif, 'ex.avif', MIME.avif, 'png', frames);
+      const names = r.json.files.map((f) => f.convertedName).join();
+      const second = await sharp(path.join(process.env.LOCALPIX_OUTPUT_DIR, 'ex-f002.png'))
+        .ensureAlpha().raw().toBuffer();
+      check('frame extraction', names === 'ex-f001.png,ex-f002.png,ex-f003.png'
+        && worstFrameDiff([second], [want[4]]) < 4, names);
+      const again = await convert(port, src.avif, 'ex.avif', MIME.avif, 'png', frames);
+      check('repeat extraction gets its own names',
+        again.json.files.every((f, i) => new RegExp(`^ex_\\d+-f00${i + 1}\\.png$`).test(f.convertedName)));
+
+      // Choose another output folder as soon as the first frame is saved.
+      const home = process.env.LOCALPIX_OUTPUT_DIR;
+      const other = fs.mkdtempSync(path.join(os.tmpdir(), 'localpix-test-'));
+      const write = fs.writeFileSync;
+      fs.writeFileSync = (...args) => {
+        fs.writeFileSync = write;
+        write(...args);
+        setOutputDir(other);
+      };
+      const moved = await convert(port, src.gif, 'moved.gif', MIME.gif, 'png', frames);
+      setOutputDir(home);
+      check('changing the output folder does not split a set of frames',
+        moved.json.files.length === 3 && fs.readdirSync(other).length === 0
+          && moved.json.files.every((f) => fs.existsSync(path.join(home, f.convertedName))));
+    }
+
+    // Without the field nothing changes: first frame, same bytes as the
+    // plain still pipeline. An animated AVIF used to fail here outright.
+    {
+      const flat = await convert(port, src.gif, 'flat.gif', MIME.gif, 'webp');
+      const plain = await sharp(src.gif)
+        .webp({ quality: 80, lossless: false, effort: 4, alphaQuality: 100 }).toBuffer();
+      check('no animation field → first frame, unchanged bytes', flat.bytes.equals(plain));
+      const avif = await convert(port, src.avif, 'flat.avif', MIME.avif, 'png');
+      const m = avif.bytes ? await sharp(avif.bytes).metadata() : {};
+      check('animated AVIF → still first frame', m.width === 81 && m.height === 45, `${m.width}x${m.height}`);
+      const still = await convert(port, refIn, 'ref.png', 'image/png', 'webp', keep());
+      check('animation field ignored for stills (byte-identical)', still.bytes.equals(refOut));
+      const bad = await convert(port, src.gif, 'bad.gif', MIME.gif, 'webp', { animation: '{' });
+      check('malformed animation field → 400', bad.status === 400);
+    }
+
+    // Header values at the edge of what the formats can store, and headers
+    // that don't match the file.
+    {
+      const patched = (edit) => { const b = Buffer.from(src.gif); edit(b); return b; };
+      const longest = patched((b) => {
+        b.writeUInt16LE(0xffff, b.indexOf('NETSCAPE2.0') + 13);                     // loop count
+        b.writeUInt16LE(0xffff, b.indexOf(Buffer.from([0x21, 0xf9, 0x04])) + 4);    // first delay
+      });
+      for (const to of ['gif', 'webp']) {
+        const r = await convert(port, longest, 'longest.gif', MIME.gif, to, keep());
+        const got = r.bytes ? await readBack(r.bytes, to) : { frames: [], delays: [] };
+        check(`longest GIF delay and loop count → ${to}`,
+          got.frames.length === 12 && got.loop === 65535 && got.delays[0] > 65000,
+          r.json.error || `loop ${got.loop}, first delay ${got.delays[0]} ms`);
+      }
+
+      const tiny = patched((b) => { b.writeUInt16LE(1, 6); b.writeUInt16LE(1, 8); });
+      const small = await convert(port, tiny, 'small.gif', MIME.gif, 'webp',
+        { ...keep(), filenameTemplate: '{name}-{width}x{height}' });
+      check('GIF with frames larger than its stated size', small.json.convertedName === 'small-81x45.webp',
+        small.json.error || small.json.convertedName);
+      const vast = Buffer.from(src.webp);
+      vast.writeUIntLE(9000 - 1, 24, 3);
+      vast.writeUIntLE(9000 - 1, 27, 3);
+      const huge = await convert(port, vast, 'huge.webp', MIME.webp, 'webp', keep());
+      check('animation with oversized frames is refused', huge.status === 500 && /too large/.test(huge.json.error),
+        huge.json.error);
+      const enlarged = await convert(port, src.gif, 'enlarged.gif', MIME.gif, 'avif',
+        { ...keep(), transforms: JSON.stringify({ resize: { mode: 'exact', width: 9000, height: 9000 } }) });
+      check('enlarging frames past that size is refused too', enlarged.status === 500 && /too large/.test(enlarged.json.error),
+        enlarged.json.error);
+
+      const ftypEnd = src.avif.readUInt32BE(0);
+      const withEmptyBoxes = (n) => Buffer.concat([src.avif.subarray(0, ftypEnd),
+        Buffer.alloc(8 * n, Buffer.from('\0\0\0\x08free')), src.avif.subarray(ftypEnd)]);
+      check('AVIF header parser stops at endless boxes',
+        parseAnimation(withEmptyBoxes(10), 'avif').frames === 12 && parseAnimation(withEmptyBoxes(100000), 'avif') === null);
+    }
+  }
+
+  // -- 10. Camera RAW -------------------------------------------------------
+  {
+    const dng = buildDng();
+    // Browsers have no MIME type for most RAW files, so send none.
+    const raw = (name, target, fields, bytes = dng) => convert(port, bytes, name, '', target, fields);
+    const colourAt = async (bytes, x, y) => {
+      const { data, info } = await sharp(bytes).raw().toBuffer({ resolveWithObject: true });
+      return [...data.subarray((y * info.width + x) * info.channels).subarray(0, 3)];
+    };
+    const isRed = ([r, g, b]) => r > 120 && g < r / 2 && b < r / 2;
+    const isBlue = ([r, g, b]) => b > 120 && r < b / 2 && g < b / 2;
+
+    const plain = await raw('photo.DNG', 'png');
+    const m = plain.bytes ? await sharp(plain.bytes).metadata() : {};
+    check('RAW decodes full size and upright', m.width === 64 && m.height === 96,
+      plain.json.error || `${m.width}x${m.height}`);
+    const [top, bottom] = [await colourAt(plain.bytes, 32, 20), await colourAt(plain.bytes, 32, 76)];
+    check('RAW colours are right', isRed(top) && isBlue(bottom), `${top} / ${bottom}`);
+    check('RAW metadata is stripped by default', !m.exif);
+
+    for (const fmt of ['avif', 'bmp', 'exr', 'gif', 'ico', 'jpeg', 'jp2', 'jxl', 'tiff', 'webp']) {
+      const r = await raw('photo.dng', fmt);
+      check(`RAW → ${fmt}`, r.status === 200, r.json.error || '');
+    }
+
+    const kept = await raw('photo.dng', 'jpeg', { stripMetadata: 'false' });
+    const mk = await sharp(kept.bytes).metadata();
+    const exif = mk.exif ? mk.exif.toString('latin1') : '';
+    check('RAW metadata is kept on request',
+      ['TestMake', 'TestModel', '2026:01:02 03:04:05'].every((s) => exif.includes(s)));
+    check('kept metadata does not turn the photo again', (mk.orientation || 1) === 1, `${mk.orientation}`);
+
+    const cropped = await raw('photo.dng', 'png',
+      { transforms: JSON.stringify({ crop: { box: { left: 0, top: 48, width: 64, height: 48 } } }) });
+    const mc = await sharp(cropped.bytes).metadata();
+    check('RAW crops in upright space', mc.width === 64 && mc.height === 48
+      && isBlue(await colourAt(cropped.bytes, 32, 28)));
+
+    const several = await Promise.all([1, 2, 3].map(() => raw('photo.dng', 'webp')));
+    check('RAW requests at the same time', several.every((r) => r.status === 200));
+
+    // The tables come last in this file, so cut the pixels short by pointing
+    // the strip past the end instead of dropping bytes.
+    const short = Buffer.from(dng);
+    const entry = short.indexOf(Buffer.from([0x11, 0x01, 4, 0, 1, 0, 0, 0, 8, 0, 0, 0]));
+    short.writeUInt32LE(dng.length - 1000, entry + 8);
+    const cut = await raw('cut.dng', 'png', {}, short);
+    check('truncated RAW fails cleanly', cut.status === 500 && /damaged or incomplete/.test(cut.json.error), cut.json.error);
+    const junk = await raw('junk.nef', 'png', {}, Buffer.alloc(5000, 7));
+    check('non-RAW file with a RAW name fails cleanly', junk.status === 500 && /not a camera RAW/.test(junk.json.error), junk.json.error);
+  }
+
+  // -- 11. Requests at the edges --------------------------------------------
+  {
+    const dot = await sharp({ create: { width: 1, height: 1, channels: 3, background: 'red' } }).png().toBuffer();
+    const batch = [];
+    for (let i = 0; i < 120; i++) batch.push((await convert(port, dot, 'dot.png', 'image/png', 'png')).status);
+    check('120 quick conversions in a row', batch.every((s) => s === 200),
+      `${batch.filter((s) => s === 200).length} worked`);
+
+    for (const options of ['null', '5', '{']) {
+      const r = await convert(port, refIn, 'opts.png', 'image/png', 'webp', { options });
+      check(`options ${options} → 400`, r.status === 400, `status ${r.status}`);
+    }
+
+    // 16.7 million pixels wide, in a file of a few hundred kilobytes.
+    const exr = Buffer.from((await convert(port, refIn, 'claims.png', 'image/png', 'exr')).bytes);
+    for (const attribute of ['dataWindow', 'displayWindow']) {
+      // name\0 "box2i"\0 size, then xMin, yMin, xMax, yMax
+      exr.writeInt32LE(16777007, exr.indexOf(`${attribute}\0box2i\0`) + attribute.length + 1 + 6 + 4 + 8);
+    }
+    const claims = await convert(port, exr, 'claims.exr', 'image/x-exr', 'png');
+    check('small file claiming a huge picture is refused',
+      claims.status === 500 && /pixel limit/.test(claims.json.error), claims.json.error);
+
+    // Downloads come from the output folder and nowhere else.
+    const download = async (name) => (await fetch(`http://127.0.0.1:${port}/api/download/${name}`)).status;
+    check('download stays in the output folder',
+      await download('dot.png') === 200 && await download('..%2F..%2Fserver.js') === 404 && await download('%2E%2E%2F') === 400);
+
+    // "C:\" and "/" already end in a separator, so a check that adds another
+    // refuses every file there. Asking for a file that isn't there goes
+    // through the same check as writing one. Skipped where only an
+    // administrator may choose this folder.
+    const { root } = path.parse(os.tmpdir());
+    let chosen = true;
+    try { setOutputDir(root); } catch { chosen = false; }
+    if (chosen) {
+      const status = await download('localpix-no-such-file');
+      setOutputDir(process.env.LOCALPIX_OUTPUT_DIR);
+      check(`output folder ${root}`, status === 404, `status ${status}`);
+    }
+  }
+
+  // -- 12. Who the server answers -------------------------------------------
+  {
+    const own = `127.0.0.1:${port}`;
+    const ask = (urlPath, headers) => new Promise((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port, path: urlPath, headers }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      }).on('error', reject);
+    });
+    for (const [who, urlPath, headers, want] of [
+      ['its own page', '/api/config', { origin: `http://${own}`, 'sec-fetch-site': 'same-origin' }, 200],
+      ['a local program', '/api/config', {}, 200],
+      ['localhost by name', '/', { host: `localhost:${port}` }, 200],
+      ['a link from another site', '/', { 'sec-fetch-site': 'cross-site' }, 200],
+      ['another site’s script', '/api/config', { origin: 'https://example.com' }, 403],
+      ['another site’s image tag', '/api/download/a.png', { 'sec-fetch-site': 'cross-site' }, 403],
+      ['another port on this computer', '/api/config', { origin: 'http://127.0.0.1:1' }, 403],
+      ['another host name', '/api/config', { host: `example.com:${port}` }, 403],
+    ]) {
+      const status = await ask(urlPath, headers);
+      check(`${want === 200 ? 'answers' : 'refuses'} ${who}`, status === want, `status ${status}`);
+    }
   }
 
   server.close();

@@ -1,0 +1,67 @@
+# Builds the Windows installer and runs it for real: install, upgrade from
+# v1.4.3, uninstall. Guards against the installer deleting people's files.
+#
+# Only runs when a PR touches something that ends up in the installer's
+# behaviour, because it takes several minutes. Nothing is published; the
+# built .exe and screenshots are attached to the run for manual testing.
+
+name: Windows installer
+
+on:
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - 'build/installer.nsh'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/test-windows-installer.ps1'
+      - '.github/workflows/windows-installer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    name: Install, upgrade, uninstall
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the installer
+        run: npx electron-builder --win --x64 --publish never
+
+      - name: Download v1.4.3 to upgrade from
+        shell: bash
+        run: curl -fsSL -o old.exe https://github.com/zingiber96/LocalPix/releases/download/v1.4.3/LocalPix.Setup.1.4.3.exe
+
+      - name: Test the installer
+        shell: pwsh
+        run: |
+          $new = (Get-ChildItem release/*.exe | Select-Object -First 1).FullName
+          ./scripts/test-windows-installer.ps1 -Installer $new -OldInstaller old.exe
+
+      - name: Upload the installer and screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-installer-test
+          path: |
+            release/*.exe
+            installer-screenshots/
+          retention-days: 14

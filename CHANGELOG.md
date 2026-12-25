@@ -5,18 +5,89 @@ All notable changes to LocalPix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project loosely follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.5.0] — 2026-12-24
 
 ### Added
 
+- **Animated GIF, WebP and AVIF.** Animations now convert between the
+  three formats with their timing, loop count and transparency kept.
+  Before, only the first frame was converted, and animated AVIF files
+  could not be opened at all. Transforms apply to every frame. Animated
+  AVIF is slow to encode, so long or large clips can take minutes.
+- **Animation options.** When an animated file is in the list, each
+  format's options include a maximum frame rate, how many frames to
+  keep, and for GIF, WebP and AVIF the loop count. Dropping frames does
+  not change how long the animation runs. The options also work in
+  per-file settings and presets.
+- **Save frames as separate files.** Any output format can save the
+  frames of an animation as numbered images (`name-f001.png`,
+  `name-f002.png`, …).
+- **Animation preview.** A play button on the file row shows the
+  original, the frames the current settings would keep, and the
+  converted file.
+- **Camera RAW input.** Read RAW photos from most cameras and phones,
+  including DNG, NEF, CR2, CR3, ARW, RAF, RW2 and ORF. Photos are
+  decoded at full size from the sensor data, fully offline, and come out
+  upright with the camera's white balance and any lens corrections stored
+  in the file. With "Strip metadata" off, the camera, lens, exposure,
+  date and location are kept. Photos over 55 megapixels skip the color
+  noise reduction that smaller ones get, because it needs too much memory.
+- **Languages.** LocalPix is now available in German, Spanish, French,
+  Brazilian Portuguese, Japanese and Simplified Chinese as well as English
+  (#15). It follows your system's language, and the menu at the top right
+  switches at any time. The translations were made by machine and may
+  contain mistakes; a link at the bottom of the window lets you report
+  one. Everything is built in, so nothing is downloaded.
+- **File type descriptions.** Hover over a file type, or reach it with the
+  keyboard, to see what it is, what it is good for and which extensions it
+  uses. This covers the types in the drop zone and the output formats,
+  including the ones in a file's own settings.
 - **Checksums.** Each release now includes a `SHA256SUMS.txt` file for
   verifying the installers.
+- **Choose the install folder on Windows.** Setup now asks where to put
+  LocalPix, so it can go on another drive (#14). The app always gets a
+  folder of its own, and upgrading or uninstalling only removes files the
+  app installed.
+
+### Changed
+
+- Converting an animated GIF, WebP or AVIF to one of those formats keeps
+  the animation by default. Choose "First frame only" for the earlier
+  behaviour. Still images convert exactly as before.
+- GIF's "Loop count" option is now the Loop setting in the animation
+  options, and only appears when an animated file is in the list.
+
+### Fixed
+
+- **No more spellcheck download.** The desktop app's built-in browser
+  tried to download a spellcheck dictionary from Google at launch on
+  Windows and Linux. No image data was involved, but LocalPix should not
+  use the network on its own, so spellcheck there is now off.
+- **Settings the desktop app forgot.** The theme, filename template and
+  maximum file size went back to their defaults every time the app was
+  opened. They are now remembered.
+- **Output folder at the top of a drive.** Choosing a whole drive or network
+  share as the output folder, such as `E:\`, made every conversion fail. It
+  now works.
+- **Large batches.** Converting more than about 100 small files or PDF pages
+  within a minute failed with "Too many conversion requests". The limit is
+  now well above what a batch can reach.
 
 ### Security
 
 - **Dependencies.** Updated the build-time packages `tar`,
   `cross-spawn`, `minimatch`, `node-gyp` and `semver` to close the 22
   open Dependabot alerts.
+- **Local server.** The app's built-in server now answers only LocalPix's own
+  page and programs on your computer, not other websites.
+- **Damaged files.** A damaged PSD or OpenEXR file could take several
+  gigabytes of memory and freeze the app for many seconds. Pictures too large
+  to convert are now refused right away.
+
+### Removed
+
+- **Docker.** Removed the Docker files. The image no longer started, and
+  the desktop app never used it.
 
 ## [1.4.3] — 2026-10-27
 

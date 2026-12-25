@@ -18,11 +18,14 @@
 #     release in the GitHub UI for you to review + publish.
 #
 # Cutting a release:
-#   1. Bump `version` in package.json + add a `## [x.y.z]` section to
-#      CHANGELOG.md, commit, push to main.
-#   2. `git tag vx.y.z && git push --tags`
-#   3. ~5 min later: a draft release appears in the Releases page with
-#      the DMG, EXE and SHA256SUMS.txt attached. Review notes, click Publish.
+#   1. Merge pull requests into `dev` and test there. To test installers,
+#      run this workflow by hand on `dev`.
+#   2. On `dev`, bump `version` in package.json + package-lock.json and turn
+#      the `## [Unreleased]` section of CHANGELOG.md into `## [x.y.z]`.
+#   3. Once approved, merge `dev` into `main`, then tag that merge commit:
+#      `git tag vx.y.z && git push origin vx.y.z`
+#   4. A draft release appears in the Releases page with the DMG, EXE and
+#      SHA256SUMS.txt attached. Review notes, click Publish.
 
 name: Release
 
@@ -42,19 +45,13 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write   # required to create a release via softprops/action-gh-release
+  contents: read   # only the release job below may write
 
 env:
   # Pin Electron / electron-builder caches to workspace-relative paths so
   # actions/cache works identically on macos and windows runners.
   ELECTRON_CACHE: ${{ github.workspace }}/.cache/electron
   ELECTRON_BUILDER_CACHE: ${{ github.workspace }}/.cache/electron-builder
-  # Force the JavaScript actions (checkout, cache, setup-node, upload-artifact)
-  # to use Node 24 instead of the deprecated Node 20 runtime. GitHub will make
-  # Node 24 the default on June 2nd, 2026; this opts us in early and silences
-  # the deprecation warning. Independent of the Node version used to run our
-  # build (that's controlled by setup-node's node-version input below).
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -79,16 +76,16 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
 
       - name: Cache Electron binaries
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             .cache/electron
@@ -102,10 +99,12 @@ jobs:
 
       - name: Verify version matches trigger
         shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
           PKG_VERSION=$(node -p "require('./package.json').version")
-          if [ -n "${{ inputs.version }}" ]; then
-            EXPECTED="${{ inputs.version }}"
+          if [ -n "$INPUT_VERSION" ]; then
+            EXPECTED="$INPUT_VERSION"
           else
             EXPECTED="${GITHUB_REF#refs/tags/v}"
           fi
@@ -129,7 +128,7 @@ jobs:
         run: npx electron-builder ${{ matrix.builder_args }} --publish never
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact_name }}
           path: ${{ matrix.artifact_glob }}
@@ -144,7 +143,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download installers
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
@@ -165,7 +164,7 @@ jobs:
           sha256sum --check --strict SHA256SUMS.txt
 
       - name: Upload SHA256SUMS.txt
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: checksums
           path: artifacts/SHA256SUMS.txt
@@ -180,12 +179,14 @@ jobs:
     needs: [build, checksums]
     runs-on: ubuntu-latest
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write   # required to create a release via softprops/action-gh-release
     steps:
       - name: Checkout (for CHANGELOG)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
@@ -213,7 +214,7 @@ jobs:
         run: ls -la artifacts/
 
       - name: Create draft release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           draft: true
           tag_name: ${{ github.ref_name }}

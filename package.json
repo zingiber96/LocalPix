@@ -1,13 +1,13 @@
 {
   "name": "localpix",
-  "version": "1.4.3",
+  "version": "1.5.0",
   "description": "Local, offline image converter — batch-convert between JPEG, PNG, WebP, AVIF, GIF, TIFF, BMP, ICO and more.",
   "license": "MIT",
   "author": "James Folsom",
   "main": "electron/main.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/run.cjs",
+    "test": "node test/i18n.cjs && node test/run.cjs",
     "app": "electron .",
     "dist": "electron-builder --mac",
     "dist:mac": "electron-builder --mac",
@@ -21,6 +21,7 @@
     "@imagemagick/magick-wasm": "^0.0.40",
     "express": "^4.22.3",
     "express-rate-limit": "^8.7.1",
+    "flashraw": "^0.7.0",
     "multer": "^2.5.0",
     "mupdf": "^1.27.0",
     "sharp": "^0.35.5"
@@ -56,7 +57,8 @@
       "node_modules/sharp/**/*",
       "node_modules/@img/**/*",
       "node_modules/@imagemagick/**/*",
-      "node_modules/mupdf/**/*"
+      "node_modules/mupdf/**/*",
+      "node_modules/flashraw/**/*"
     ],
     "mac": {
       "category": "public.app-category.utilities",
@@ -71,6 +73,10 @@
         "nsis"
       ],
       "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
     }
   }
 }

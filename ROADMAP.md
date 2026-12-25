@@ -69,6 +69,17 @@ Theme: complete, granular control over every conversion.
   WebP byte-identical guarantee re-verified; electron 42.11.18;
   `npm audit` clean)
 
+### v1.5.0 — Animation, RAW and languages
+- **Animated GIF/WebP/AVIF round-trip**, with frame rate, frame and loop
+  options, frame extraction and an in-row preview
+- **Camera RAW input** (DNG, NEF, CR2, CR3, ARW, RAF and more) through
+  `flashraw`, a WebAssembly decoder that runs in Node
+- **Interface languages** — German, Spanish, French, Brazilian Portuguese,
+  Japanese and Simplified Chinese (machine translated)
+- **Choice of install folder** in the Windows installer
+- **File type descriptions** on hover
+- Checksums with each release; Docker files removed
+
 > Threaded through these: the WEBPConvert → LocalConvert → LocalPix rebrand,
 > the redesigned UI, app icons, user-selectable output folder, and dark mode —
 > none on the original feature roadmap, all shipped.
@@ -76,12 +87,6 @@ Theme: complete, granular control over every conversion.
 ---
 
 ## Planned
-
-### v1.5 — Animation (next)
-- 📋 Animated GIF/WebP/AVIF round-trip (currently flattened to first frame)
-- 📋 Per-format animation options (loop, FPS, frame skip)
-- 📋 Frame extraction (animated → series of stills)
-- 📋 In-row animation preview
 
 ### v1.6 — Smart choices
 - 📋 Live quality preview with size estimate
@@ -100,14 +105,6 @@ Theme: complete, granular control over every conversion.
 - 📋 OS shell integration (macOS Quick Action / Windows "Send To")
 - 📋 Preset import/export as JSON
 - 📋 File association ("Open with LocalPix")
-
----
-
-## Deferred / blocked
-
-| Item | Status | Reason |
-|---|---|---|
-| **RAW input** (DNG/NEF/CR2/ARW…) | ⏸️ blocked (re-gated 2026-08-11) | magick-wasm only extracts the embedded preview thumbnail. `libraw-wasm` 1.6 remains web-only — built for `web,worker` with pthreads/SharedArrayBuffer; upstream's own integration tests run it in headless Chromium because it cannot run in Node. `lightdrift-libraw` (native addon) is alpha and links a system LibRaw (`-lraw`, no prebuilds, no vendored sources) — unshippable as a self-contained app. Remaining viable path: decode client-side in the browser/renderer (where libraw-wasm works; needs COOP/COEP for SharedArrayBuffer) and hand pixels to the server — an architecture change worth its own release decision. |
 
 ---
 
@@ -132,7 +129,8 @@ Theme: complete, granular control over every conversion.
   output to the original app, back to the pre-rename WEBPConvert. Every
   release re-verifies this. Mechanism: when nothing is customized, the request
   carries no `transforms` field and no metadata flags, so the pipeline is a
-  no-op beyond the WebP encode.
+  no-op beyond the WebP encode. The page sends an `animation` field (v1.5) only
+  for animated files, and the server ignores it for stills.
 - **No `innerHTML =` string interpolation** in `public/index.html` — DOM is
   built via the `el()` / `svgEl()` helpers (closed a class of CodeQL XSS
   alerts; don't reintroduce the sink).
@@ -142,5 +140,6 @@ Theme: complete, granular control over every conversion.
   GitHub Releases API — never automatic, never carrying data. Any future
   network touch must meet that same bar and be documented in the README FAQ.
 - **Hybrid decode** — `sharp` owns the hot path (and the byte-identical
-  guarantee depends on it); `lib/magick.js` owns everything else. Adding a
+  guarantee depends on it); `lib/pdf.js` and `lib/raw.js` own PDF and camera
+  RAW; `lib/magick.js` owns everything else. Adding a
   format is ideally one `ENCODERS` entry + one `FORMAT_OPTIONS` entry.
