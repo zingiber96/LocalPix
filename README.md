@@ -297,6 +297,6 @@ When you add interface text, wrap it in `t('…')` (or `tn('{n} file', '{n} file
 
 ### Contributing
 
-Pull requests welcome. For substantive changes (new features, architectural shifts), open an issue first to discuss the approach.
+Pull requests welcome, into the `dev` branch. For substantive changes (new features, architectural shifts), open an issue first to discuss the approach. See [CONTRIBUTING.md](CONTRIBUTING.md) for the details, and [SECURITY.md](SECURITY.md) for reporting a security problem privately.
 
 The codebase aims to be readable without a deep dive — single-file frontend, single-file server, no transpilation step on the renderer side. If something feels mysterious, that's a documentation bug; let me know.

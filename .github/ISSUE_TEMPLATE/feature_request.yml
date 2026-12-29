@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest an improvement, a new format or a new language
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [roadmap](https://github.com/zingiber96/LocalPix/blob/main/ROADMAP.md) lists what is already planned.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task, and what makes it hard or impossible today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like LocalPix to do?
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Optional. For example, other apps that do this well, or a screenshot.
