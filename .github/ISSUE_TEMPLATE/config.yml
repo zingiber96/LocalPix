@@ -1,0 +1,10 @@
+# Blank issues stay on: the app's own "report" link opens one with the title
+# filled in, and the forms don't fit questions or translation fixes.
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/zingiber96/LocalPix/security/advisories/new
+    about: Report it privately, so it can be fixed before it becomes public.
+  - name: Help and common questions
+    url: https://localpix.org/wiki/
+    about: The help wiki covers installing, converting and troubleshooting.

@@ -1,0 +1,59 @@
+name: Bug report
+description: Something in LocalPix doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. For a security problem, please use the [private report](https://github.com/zingiber96/LocalPix/security/advisories/new) instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include what you expected instead, and the exact error message if there was one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Add a HEIC photo
+        2. Choose JPEG
+        3. Click Convert
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: LocalPix version
+      description: Shown at the bottom of the window.
+      placeholder: "1.5.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Windows
+        - Other (running from source)
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: Operating system version
+      placeholder: macOS 15.2, or Windows 11
+  - type: input
+    id: file-types
+    attributes:
+      label: File types
+      description: The type you started with and the type you converted to. For camera RAW files, add the camera model.
+      placeholder: HEIC to JPEG
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or a sample file
+      description: Optional. Anyone can download what you attach, and photos can contain your location, so please don't attach private ones. GitHub doesn't accept every image type, so you may need to put a sample file in a .zip.
