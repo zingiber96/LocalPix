@@ -9,6 +9,14 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A Microsoft Store version for Windows**, "LocalPix by James Folsom". It is
+  the same app, except that the Store updates it, so it has no "Check for
+  updates" button. It isn't in the Store yet.
+
+## [1.5.1] — 2026-12-31
+
+### Added
+
 - **What's new, after an update.** The first time you open a new version, a
   banner lists the main changes, with a link to the help wiki. It shows once,
   and "What's new" at the bottom of the window brings it back. The notes are

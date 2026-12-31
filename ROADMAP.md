@@ -80,6 +80,13 @@ Theme: complete, granular control over every conversion.
 - **File type descriptions** on hover
 - Checksums with each release; Docker files removed
 
+### v1.5.1 — Maintenance
+- **PDFium** replaces MuPDF for PDF input (MuPDF's AGPL license didn't fit MIT)
+- **Password-protected PDFs** fail with a clear message
+- **Electron 45**, which needs macOS 13 or newer
+- **What's new banner** after an update, help wiki and Donate links, and a
+  one-time star request
+
 > Threaded through these: the WEBPConvert → LocalConvert → LocalPix rebrand,
 > the redesigned UI, app icons, user-selectable output folder, and dark mode —
 > none on the original feature roadmap, all shipped.
@@ -91,12 +98,6 @@ Theme: complete, granular control over every conversion.
 LocalPix stays a simple, lightweight, offline image converter. New features
 should make converting easier, not turn it into an editor. Version contents and
 order can change as feedback comes in.
-
-### v1.5.1 — Maintenance
-- 🔨 PDFium replaces MuPDF for PDF input (MuPDF's AGPL license didn't fit MIT)
-- 🔨 Clear message for password-protected PDFs
-- 🔨 Electron 45 (needs macOS 13 or newer)
-- 🔨 What's new banner after an update, help wiki link, one-time star request
 
 ### v1.6 — Connect AI apps
 - 📋 MCP connection, so AI apps on the same computer (such as Claude Desktop)
