@@ -1,0 +1,53 @@
+# Builds the Microsoft Store package and tries it for real: install, convert,
+# uninstall, then Microsoft's certification kit. Nothing is submitted.
+#
+# Only runs when a PR touches something that ends up in the package's
+# behaviour, because it takes several minutes.
+
+name: Store package
+
+on:
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - 'build/appx/**'
+      - 'electron/**'
+      - 'lib/mcp.js'
+      - 'test/mcp.cjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/*store*'
+      - '.github/workflows/store-package.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  store:
+    name: Install, use, certify
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the package
+        run: npm run dist:store -- --publish never
+
+      - name: Test the package
+        shell: pwsh
+        run: ./scripts/test-store-package.ps1 -Package (Get-ChildItem release/*.appx | Select-Object -First 1).FullName

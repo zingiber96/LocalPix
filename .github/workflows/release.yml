@@ -78,6 +78,13 @@ jobs:
             builder_args: --win --x64
             artifact_glob: 'release/*.exe'
             artifact_name: windows-exe
+          # Uploaded to Partner Center by hand. Microsoft signs it, so it
+          # can't be installed directly and isn't attached to the release.
+          - os: windows-latest
+            target: Microsoft Store
+            builder_args: --win appx --x64
+            artifact_glob: 'release/*.appx'
+            artifact_name: microsoft-store
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout

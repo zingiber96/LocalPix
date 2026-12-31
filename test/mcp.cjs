@@ -8,6 +8,7 @@
 // Run:  npm test   (or on its own: node test/mcp.cjs)
 // To check a packaged app instead, give it the program and script to start:
 //   LOCALPIX_MCP_COMMAND=".../LocalPix" LOCALPIX_MCP_SCRIPT=".../app.asar/electron/mcp.js"
+// or, in LOCALPIX_MCP_SETTINGS, the settings the app shows for LM Studio.
 
 const fs = require('fs');
 const os = require('os');
@@ -51,18 +52,17 @@ fs.writeFileSync(blocker, `
 `);
 
 // AI apps are given full paths, so turn what the environment holds into those.
-const packaged = process.env.LOCALPIX_MCP_COMMAND && {
-  command: path.resolve(process.env.LOCALPIX_MCP_COMMAND),
-  script: path.resolve(process.env.LOCALPIX_MCP_SCRIPT),
-};
+const { LOCALPIX_MCP_COMMAND, LOCALPIX_MCP_SCRIPT, LOCALPIX_MCP_SETTINGS } = process.env;
+const packaged = LOCALPIX_MCP_SETTINGS ? JSON.parse(LOCALPIX_MCP_SETTINGS).mcpServers.localpix
+  : LOCALPIX_MCP_COMMAND && { command: path.resolve(LOCALPIX_MCP_COMMAND), args: [path.resolve(LOCALPIX_MCP_SCRIPT)] };
+const target = packaged || { command: process.execPath, args: [path.join(root, 'electron', 'mcp.js')] };
 
 async function connect({ mode, script, onStart } = {}) {
-  const command = packaged ? packaged.command : process.execPath;
-  const args = script ? ['-e', script] : [packaged ? packaged.script : path.join(root, 'electron', 'mcp.js')];
+  const args = script ? ['-e', script] : target.args;
   const client = new Client({ name: 'localpix-test', version: '1' },
     mode ? { versionNegotiation: { mode } } : undefined);
   const transport = new StdioClientTransport({
-    command: script ? process.execPath : command,
+    command: script ? process.execPath : target.command,
     // A packaged app ignores NODE_OPTIONS, but takes the same flag directly.
     args: ['--require', blocker, ...args],
     cwd: root,
@@ -277,8 +277,8 @@ async function run() {
   // -- The extension file for Claude ------------------------------------------------
   const { claudeExtension } = require('../electron/ai-setup');
   const launch = {
-    command: packaged ? packaged.command : process.execPath,
-    args: [packaged ? packaged.script : path.join(root, 'electron', 'mcp.js')],
+    command: target.command,
+    args: target.args,
     env: { ELECTRON_RUN_AS_NODE: '1', LOCALPIX_CONFIG: configPath },
   };
   const files = unzip(claudeExtension(launch, '1.2.3'));

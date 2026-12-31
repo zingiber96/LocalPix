@@ -281,7 +281,9 @@ ipcMain.handle('localpix:ai-remove-folder', (_event, folder) =>
 
 // Make the extension file for Claude Desktop and open it, which starts the
 // installation there. Returns whether an app took it.
-const extensionPath = path.join(app.getPath('userData'), 'LocalPix.mcpb');
+// Windows hides a Store app's settings folder from other apps, so there it
+// goes into Downloads.
+const extensionPath = path.join(app.getPath(process.windowsStore ? 'downloads' : 'userData'), 'LocalPix.mcpb');
 function writeClaudeExtension() {
   fs.writeFileSync(extensionPath, aiSetup.claudeExtension(aiSetup.launchCommand(configPath), app.getVersion()));
 }

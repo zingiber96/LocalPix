@@ -273,6 +273,7 @@ npm run app        # Electron desktop window (the full LocalPix experience)
 npm run dist:mac       # macOS .dmg (Apple Silicon)
 npm run dist:win       # Windows installer .exe (x64)
 npm run dist:win-all   # Windows x64 AND ARM64
+npm run dist:store     # Microsoft Store package .appx (x64, Windows only)
 npm run dist:all       # macOS + Windows x64 in one shot
 ```
 

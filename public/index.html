@@ -1980,7 +1980,7 @@
     <!-- Links open in the browser, and only when clicked. -->
     <a class="footer-link" href="https://localpix.org/wiki/" target="_blank" rel="noopener noreferrer" data-i18n>Help wiki</a> ·
     <span id="whats-new-footer" hidden><button class="footer-link" id="whats-new-btn" type="button" data-i18n>What's new</button> ·</span>
-    <button class="footer-link" id="update-check-btn" type="button" data-i18n>Check for updates</button><span id="update-check-result" aria-live="polite"></span> ·
+    <span id="update-check"><button class="footer-link" id="update-check-btn" type="button" data-i18n>Check for updates</button><span id="update-check-result" aria-live="polite"></span> ·</span>
     <span id="ai-footer" hidden><button class="footer-link" id="ai-connect-btn" type="button" data-i18n>Connect AI apps</button> ·</span>
     <a class="footer-link" id="donate-link" href="https://github.com/sponsors/zingiber96" target="_blank" rel="noopener noreferrer" data-i18n>Donate</a>
     <!-- Only shown in languages no native speaker has checked (see i18n.js). -->
@@ -4022,6 +4022,10 @@
   const UPDATE_API_URL = 'https://api.github.com/repos/zingiber96/LocalPix/releases/latest';
   const updateCheckBtn  = document.getElementById('update-check-btn');
   const updateResultEl  = document.getElementById('update-check-result');
+
+  // The Microsoft Store updates its copy itself, and its rules don't let an app
+  // send people to a download elsewhere.
+  if (window.localpix?.isStoreApp) document.getElementById('update-check').hidden = true;
 
   function isNewerVersion(remote, local) {
     const parse = (v) => String(v || '').replace(/^v/, '').split('.').map((n) => parseInt(n, 10) || 0);
