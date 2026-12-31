@@ -1,0 +1,263 @@
+// Checks the AI app connection (lib/mcp.js) by talking to it the way an AI app
+// does: start electron/mcp.js as its own program and speak MCP to it.
+//
+// Covers what LocalPix promises about it: off until turned on, only allowed
+// folders (links included), nothing replaced, metadata removed, nothing about
+// a photo's content or location in the answers, and no network use.
+//
+// Run:  npm test   (or on its own: node test/mcp.cjs)
+// To check a packaged app instead, give it the program and script to start:
+//   LOCALPIX_MCP_COMMAND=".../LocalPix" LOCALPIX_MCP_SCRIPT=".../app.asar/electron/mcp.js"
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const sharp = require('sharp');
+const { Client } = require('@modelcontextprotocol/client');
+const { StdioClientTransport } = require('@modelcontextprotocol/client/stdio');
+
+const root = path.join(__dirname, '..');
+const work = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'localpix-mcp-')));
+const dir = (name) => {
+  const full = path.join(work, name);
+  fs.mkdirSync(full, { recursive: true });
+  return full;
+};
+const photos = dir('photos');
+const out = dir('out');
+const secret = dir('photos-private'); // starts with the allowed folder's name
+const configPath = path.join(work, 'config.json');
+const networkLog = path.join(work, 'network.log');
+
+let pass = 0;
+let fail = 0;
+function check(name, ok, detail = '') {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail && !ok ? ` — ${detail}` : ''}`);
+  if (ok) pass++; else fail++;
+}
+
+function configure(aiConnection, more = {}) {
+  fs.writeFileSync(configPath, JSON.stringify({ outputDir: out, aiConnection, ...more }));
+}
+const on = { enabled: true, folders: [photos] };
+
+// Loaded into the program under test: writes down any attempt to go online.
+const blocker = path.join(work, 'no-network.cjs');
+fs.writeFileSync(blocker, `
+  const fs = require('fs'), net = require('net'), dns = require('dns'), dgram = require('dgram');
+  const refuse = (what) => function () { fs.appendFileSync(${JSON.stringify(networkLog)}, what + '\\n'); throw new Error('network'); };
+  net.Socket.prototype.connect = refuse('connect'); net.Server.prototype.listen = refuse('listen');
+  dns.lookup = refuse('dns'); dgram.createSocket = refuse('udp'); globalThis.fetch = refuse('fetch');
+`);
+
+async function connect({ mode, script, onStart } = {}) {
+  const command = process.env.LOCALPIX_MCP_COMMAND || process.execPath;
+  const args = script ? ['-e', script] : [process.env.LOCALPIX_MCP_SCRIPT || path.join(root, 'electron', 'mcp.js')];
+  const client = new Client({ name: 'localpix-test', version: '1' },
+    mode ? { versionNegotiation: { mode } } : undefined);
+  const transport = new StdioClientTransport({
+    command: script ? process.execPath : command,
+    // A packaged app ignores NODE_OPTIONS, but takes the same flag directly.
+    args: ['--require', blocker, ...args],
+    cwd: root,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', LOCALPIX_CONFIG: configPath },
+    stderr: 'ignore',
+  });
+  await client.connect(transport);
+  onStart?.(transport);
+  return client;
+}
+
+let client;
+async function call(name, args, options) {
+  const result = await client.callTool({ name, arguments: args }, options);
+  return { text: result.content.map((c) => c.text).join('\n'), error: !!result.isError, types: result.content.map((c) => c.type) };
+}
+const convert = (args, options) => call('convert_images', args, options);
+const outputs = () => fs.readdirSync(out).sort();
+const cleanOut = () => { fs.rmSync(out, { recursive: true, force: true }); dir('out'); };
+
+// A PDF with this many empty pages.
+function buildPdf(pages) {
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Count ${pages} /Kids [${Array.from({ length: pages }, (_, i) => `${i + 3} 0 R`).join(' ')}] >>`,
+    ...Array.from({ length: pages }, () => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 36] >>')];
+  let text = '%PDF-1.4\n';
+  const at = objects.map((body, i) => {
+    const start = text.length;
+    text += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return start;
+  });
+  const xref = text.length;
+  text += `xref\n0 ${at.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}`;
+  return `${text}trailer\n<< /Size ${at.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+}
+
+async function makeInputs() {
+  const plain = sharp({ create: { width: 200, height: 100, channels: 3, background: '#c04020' } });
+  await plain.clone().png().toFile(path.join(photos, 'red.png'));
+  // Stored on its side, with a camera name and a location.
+  await plain.clone().withMetadata({ orientation: 6 }).withExifMerge({
+    IFD0: { Make: 'SecretCam' },
+    IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '51/1 30/1 0/1' },
+  }).jpeg().toFile(path.join(photos, 'side.jpg'));
+  await plain.clone().png().toFile(path.join(secret, 'hidden.png'));
+  const frames = Buffer.concat([[255, 0, 0], [0, 255, 0], [0, 0, 255]].map((c) => Buffer.alloc(32 * 32 * 3, Buffer.from(c))));
+  await sharp(frames, { raw: { width: 32, height: 96, channels: 3, pageHeight: 32 } })
+    .gif({ delay: [100, 100, 100], loop: 0 }).toFile(path.join(photos, 'moving.gif'));
+  fs.writeFileSync(path.join(photos, 'pages.pdf'), buildPdf(3));
+  fs.writeFileSync(path.join(photos, 'broken.png'), 'not a picture');
+  fs.writeFileSync(path.join(photos, 'notes.txt'), 'private notes');
+}
+
+async function run() {
+  await makeInputs();
+  const red = path.join(photos, 'red.png');
+
+  // -- The switch ---------------------------------------------------------------
+  client = await connect();
+  const { tools } = await client.listTools();
+  check('offers its two tools', tools.map((t) => t.name).sort().join() === 'convert_images,image_info');
+
+  let r = await convert({ paths: [red], format: 'webp' });
+  check('off when nothing was ever set', r.error && /turned off/.test(r.text) && !outputs().length, r.text);
+  configure({ enabled: false, folders: [photos] });
+  r = await call('image_info', {});
+  check('off when switched off, and says nothing about folders', r.error && !r.text.includes(work), r.text);
+  configure({ enabled: true, folders: [] });
+  r = await convert({ paths: [red], format: 'webp' });
+  check('nothing allowed without folders', r.error && /No folders/.test(r.text), r.text);
+  fs.writeFileSync(configPath, '{"aiConnection": {"enab');
+  check('damaged settings count as off', (await convert({ paths: [red], format: 'webp' })).error);
+  configure(on);
+  r = await convert({ paths: [red], format: 'webp' });
+  check('turning it on works without a restart', !r.error && outputs().join() === 'red.webp', r.text);
+
+  // -- Folder limits ------------------------------------------------------------
+  cleanOut();
+  const refused = async (name, target) => {
+    const a = await convert({ paths: [target], format: 'png' });
+    const b = await call('image_info', { paths: [target] });
+    check(name, a.error && b.error && !outputs().length && /not in a folder|not a full path/.test(a.text), a.text);
+  };
+  const hidden = path.join(secret, 'hidden.png');
+  await refused('refuses a file in another folder', hidden);
+  await refused('refuses another folder', secret);
+  await refused('refuses a way out through ..', `${photos}${path.sep}..${path.sep}photos-private${path.sep}hidden.png`);
+  await refused('refuses a relative path', path.join('photos', 'red.png'));
+  await refused('refuses a path with a null byte', `${red}\0.png`);
+  if (process.platform === 'win32') {
+    await refused('refuses a network path', '\\\\localhost\\c$\\x.png');
+    await refused('refuses a device path', `\\\\?\\${hidden}`);
+  }
+  const there = await convert({ paths: [hidden], format: 'png' });
+  const notThere = await convert({ paths: [path.join(secret, 'nothing.png')], format: 'png' });
+  check('doesn\'t say whether a file outside exists',
+    there.text.replaceAll('hidden', 'x') === notThere.text.replaceAll('nothing', 'x'), notThere.text);
+
+  // "junction" is the kind of folder link Windows allows without admin rights.
+  fs.symlinkSync(secret, path.join(photos, 'link'), 'junction');
+  await refused('refuses a linked folder that leads out', path.join(photos, 'link'));
+  await refused('refuses a file through that link', path.join(photos, 'link', 'hidden.png'));
+  r = await convert({ paths: [red], format: 'png', output_folder: path.join(photos, 'link', 'new') });
+  check('won\'t save through that link', r.error && fs.readdirSync(secret).length === 1, r.text);
+  r = await convert({ paths: [red], format: 'png', output_folder: secret });
+  check('won\'t save outside', r.error && fs.readdirSync(secret).length === 1, r.text);
+  if (process.platform !== 'win32') {
+    fs.symlinkSync(hidden, path.join(photos, 'linked.png'));
+    await refused('refuses a linked file that leads out', path.join(photos, 'linked.png'));
+    r = await convert({ paths: [photos], format: 'png' });
+    check('a folder with such a link converts the rest', /"linked\.png": failed/.test(r.text) && outputs().includes('red.png')
+      && !outputs().includes('linked.png'), r.text);
+    fs.rmSync(path.join(photos, 'linked.png'));
+  }
+  fs.rmSync(path.join(photos, 'link'), { recursive: true });
+  configure({ enabled: true, folders: [path.join(work, 'gone'), photos] });
+  check('a missing allowed folder doesn\'t get in the way', !(await convert({ paths: [red], format: 'png' })).error);
+  configure(on);
+
+  // -- Converting ---------------------------------------------------------------
+  cleanOut();
+  const before = fs.readFileSync(red);
+  await convert({ paths: [red], format: 'jpg', output_folder: path.join(photos, 'made', 'here') });
+  check('saves in a new folder inside an allowed one', fs.existsSync(path.join(photos, 'made', 'here', 'red.jpg')));
+  await convert({ paths: [red], format: 'png', output_folder: photos });
+  check('never replaces a file', fs.readFileSync(red).equals(before)
+    && fs.readdirSync(photos).filter((n) => /^red_\d+\.png$/.test(n)).length === 1);
+  fs.readdirSync(photos).filter((n) => /^red_/.test(n)).forEach((n) => fs.rmSync(path.join(photos, n)));
+  fs.rmSync(path.join(photos, 'made'), { recursive: true });
+
+  const side = path.join(photos, 'side.jpg');
+  await convert({ paths: [side], format: 'webp' });
+  let meta = await sharp(path.join(out, 'side.webp')).metadata();
+  check('turns photos upright and removes metadata', meta.width === 100 && meta.height === 200 && !meta.exif);
+  cleanOut();
+  await convert({ paths: [side], format: 'jpeg', metadata: 'keep_all', max_height: 50 });
+  meta = await sharp(path.join(out, 'side.jpg')).metadata();
+  check('keeps metadata when asked, and resizes', meta.height === 50 && meta.width === 25 && meta.exif?.includes('SecretCam'));
+  cleanOut();
+  await convert({ paths: [red], format: 'png', max_width: 5000 });
+  check('max_width never enlarges', (await sharp(path.join(out, 'red.png')).metadata()).width === 200);
+  check('refuses two kinds of resize together', (await convert({ paths: [red], format: 'png', max_width: 5, scale_percent: 5 })).error);
+  cleanOut();
+  await convert({ paths: [path.join(photos, 'moving.gif')], format: 'webp', scale_percent: 50 });
+  meta = await sharp(path.join(out, 'moving.webp')).metadata();
+  check('animations stay animated', meta.pages === 3 && meta.width === 16, JSON.stringify(meta));
+
+  cleanOut();
+  const pdfFile = path.join(photos, 'pages.pdf');
+  await convert({ paths: [pdfFile], format: 'png' });
+  await convert({ paths: [pdfFile], format: 'jpeg', pdf_pages: '2-9' });
+  check('converts the PDF pages asked for', outputs().join() === 'pages-p1.png,pages-p2.jpg,pages-p3.jpg', outputs().join());
+  r = await convert({ paths: [pdfFile], format: 'png', pdf_pages: '7' });
+  check('says how many pages there are', r.error && /3 pages/.test(r.text), r.text);
+
+  cleanOut();
+  const steps = [];
+  r = await convert({ paths: [photos], format: 'webp' }, { onprogress: (p) => steps.push(p.progress) });
+  check('converts a folder and reports the broken file', !r.error && /^Converted 4 of 5 to WEBP/.test(r.text)
+    && /"broken\.png": failed/.test(r.text) && !r.text.includes('notes') && outputs().length === 4, r.text);
+  check('reports progress', steps.join() === '1,2,3,4,5', steps.join());
+
+  // -- What the AI app gets to see ------------------------------------------------
+  r = await call('image_info', { paths: [photos] });
+  check('describes files', /"side\.jpg": JPEG, 100×200/.test(r.text) && /3 pages/.test(r.text) && /3 frames/.test(r.text), r.text);
+  check('only as text, without camera or location', r.types.join() === 'text' && !/SecretCam|GPS|N 51/.test(r.text), r.text);
+  r = await call('image_info', { paths: [path.join(photos, 'notes.txt')] });
+  check('doesn\'t read other kinds of file', r.error && !r.text.includes('private notes'), r.text);
+  r = await call('image_info', {});
+  check('lists the allowed folders', r.text.includes(JSON.stringify(photos)) && r.text.includes(JSON.stringify(out)), r.text);
+  await client.close();
+
+  // -- Protocol versions, limits, the end -----------------------------------------
+  client = await connect({ mode: 'auto' });
+  r = await call('image_info', { paths: [red] });
+  check('also speaks the newest protocol version', client.getNegotiatedProtocolVersion() === '2026-07-28' && /200×100/.test(r.text),
+    client.getNegotiatedProtocolVersion());
+  await client.close();
+
+  if (!process.env.LOCALPIX_MCP_COMMAND) {
+    client = await connect({ script: `
+      const { serveStdio } = require('@modelcontextprotocol/server/stdio');
+      const { createServer } = require('./lib/mcp');
+      serveStdio(() => createServer({ configPath: process.env.LOCALPIX_CONFIG, version: '1', maxFiles: 2 }));` });
+    cleanOut();
+    const args = { paths: [photos], format: 'webp', pdf_pages: 'all' };
+    let offset = 0;
+    let rounds = 0;
+    for (; offset !== null && rounds < 10; rounds++) {
+      r = await convert({ ...args, offset });
+      offset = /offset (\d+)/.exec(r.text) ? Number(/offset (\d+)/.exec(r.text)[1]) : null;
+    }
+    check('works through a long list in parts', rounds === 4 && outputs().length === 6, `${rounds} rounds: ${outputs().join()}`);
+    await client.close();
+  }
+
+  check('never tries to go online', !fs.existsSync(networkLog), fs.existsSync(networkLog) ? fs.readFileSync(networkLog, 'utf8') : '');
+}
+
+run().catch((err) => check('ran to the end', false, err.stack)).finally(() => {
+  fs.rmSync(work, { recursive: true, force: true });
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+});
