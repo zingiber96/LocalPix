@@ -7,6 +7,8 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.1] — 2026-12-31
+
 ### Added
 
 - **What's new, after an update.** The first time you open a new version, a
