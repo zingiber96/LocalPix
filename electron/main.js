@@ -48,6 +48,20 @@ function writeConfig(cfg) {
   fs.renameSync(tmp, configPath); // atomic on the same filesystem
 }
 
+// The page shows what's new when the version saved here is older than the
+// running one. On a first install, save the running one so that it doesn't.
+// Versions up to 1.5.0 saved nothing, and wrote config.json only if a setting
+// was changed, so look for the file Electron itself leaves in the folder.
+(function noteFirstInstall() {
+  if (fs.existsSync(configPath)) return;
+  if (fs.existsSync(path.join(app.getPath('userData'), 'Local State'))) return;
+  try {
+    writeConfig({ settings: { 'last-version': app.getVersion() } });
+  } catch (e) {
+    // Non-fatal — the notes show once on a new install.
+  }
+})();
+
 // Interface language: the one picked in the window if there is one, otherwise
 // the first of the system's preferred languages that has a translation. The
 // window asks for it through the preload script, so both always agree.
@@ -197,7 +211,7 @@ ipcMain.handle('localpix:set-language', (_event, code) => {
 // Small choices the page remembers between launches, stored in config.json as
 // { settings: { name: text } }. Synchronous so the saved theme applies before
 // the window first draws. Saving null forgets a setting.
-const SETTING_NAMES = ['theme', 'filename-template', 'max-file-size-idx'];
+const SETTING_NAMES = ['theme', 'filename-template', 'max-file-size-idx', 'last-version'];
 ipcMain.on('localpix:get-settings', (event) => { event.returnValue = readConfig().settings || {}; });
 ipcMain.handle('localpix:save-setting', (_event, name, value) => {
   if (!SETTING_NAMES.includes(name)) throw new Error('Unknown setting.');

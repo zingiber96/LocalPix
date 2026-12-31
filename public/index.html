@@ -1879,6 +1879,9 @@
 
   <footer class="app-footer">
     LocalPix · <span id="footer-version">v1.5.0</span> · <span data-i18n>offline image converter</span> ·
+    <!-- Links open in the browser, and only when clicked. -->
+    <a class="footer-link" href="https://localpix.org/wiki/" target="_blank" rel="noopener noreferrer" data-i18n>Help wiki</a> ·
+    <span id="whats-new-footer" hidden><button class="footer-link" id="whats-new-btn" type="button" data-i18n>What's new</button> ·</span>
     <button class="footer-link" id="update-check-btn" type="button" data-i18n>Check for updates</button><span id="update-check-result" aria-live="polite"></span>
     <!-- Only shown in languages no native speaker has checked (see i18n.js). -->
     <div id="translation-note" hidden>
@@ -1893,6 +1896,8 @@
 <script src="animation-core.js"></script>
 <!-- Languages; the desktop app's menus use the same file. -->
 <script src="i18n.js"></script>
+<!-- The notes shown after an update. -->
+<script src="whats-new.js"></script>
 <script>
   // ---------------------------------------------------------------------------
   // Languages. Wrap any text people will read in t(), or in tn() if it counts
@@ -3925,6 +3930,39 @@
     }
     return false;
   }
+
+  // -- What's new ---------------------------------------------------------------
+  // The notes in whats-new.js, shown once after an update and at any time from
+  // the footer. Never on a first install, where nothing is new.
+  function showWhatsNewBanner() {
+    showBanner({
+      text: t("What's new in LocalPix {version}", { version: LocalPixWhatsNew.version }),
+      items: LocalPixWhatsNew.changes.map((change) => t(change)),
+      links: [{ label: t('Need help? Visit the wiki'), href: 'https://localpix.org/wiki/' }],
+    });
+  }
+
+  // Shows the notes if this is the first open since an update that has some.
+  // Returns whether it did.
+  function showWhatsNewIfUpdated() {
+    if (!appVersion) return false;
+    const { version } = LocalPixWhatsNew;
+    if (isNewerVersion(version, appVersion)) return false; // notes for a release still being worked on
+    document.getElementById('whats-new-footer').hidden = false;
+
+    // The desktop app records the version itself on a first install, so there
+    // a missing one means an update from 1.5.0 or older, which didn't keep it.
+    const last = savedSettings.get('last-version') || (savedSettings.desktop ? '0' : appVersion);
+    savedSettings.set('last-version', appVersion);
+    if (!isNewerVersion(version, last)) return false;
+    showWhatsNewBanner();
+    return true;
+  }
+
+  document.getElementById('whats-new-btn').addEventListener('click', () => {
+    showWhatsNewBanner();
+    window.scrollTo({ top: 0 });
+  });
 
   updateCheckBtn.addEventListener('click', async () => {
     updateCheckBtn.disabled = true;

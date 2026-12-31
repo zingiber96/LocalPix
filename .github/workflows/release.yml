@@ -22,6 +22,8 @@
 #      run this workflow by hand on `dev`.
 #   2. On `dev`, bump `version` in package.json + package-lock.json and turn
 #      the `## [Unreleased]` section of CHANGELOG.md into `## [x.y.z]`.
+#      Write the what's new notes for this version in public/whats-new.js,
+#      with translations; `npm test` fails if they are for another version.
 #      Check README.md against the new version, and prepare the matching
 #      update in the LocalPix-Site repo.
 #   3. Once approved, merge `dev` into `main`, then tag that merge commit:

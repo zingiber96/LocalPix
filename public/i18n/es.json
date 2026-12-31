@@ -228,6 +228,13 @@
   "{count} frames at {size} is too much to rebuild at once. Try a smaller size, a lower frame rate or fewer frames.": "{count} fotogramas de {size} son demasiados para procesarlos a la vez. Prueba con un tamaño menor, menos fotogramas por segundo o menos fotogramas.",
 
   "offline image converter": "conversor de imágenes sin conexión",
+  "Help wiki": "Wiki de ayuda",
+  "What's new": "Novedades",
+  "What's new in LocalPix {version}": "Novedades de LocalPix {version}",
+  "Need help? Visit the wiki": "¿Necesitas ayuda? Visita la wiki",
+  "Password-protected PDFs now show a clear message instead of converting to a blank page.": "Los PDF protegidos con contraseña ahora muestran un mensaje claro en lugar de convertirse en una página en blanco.",
+  "PDF pages are now drawn by PDFium, the same engine Chrome uses.": "Las páginas de los PDF ahora se generan con PDFium, el mismo motor que usa Chrome.",
+  "The help wiki is now linked at the bottom of the window.": "Ahora hay un enlace a la wiki de ayuda en la parte inferior de la ventana.",
   "Check for updates": "Buscar actualizaciones",
   "Checking…": "Buscando…",
   "No releases found.": "No se encontró ninguna versión.",
