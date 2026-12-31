@@ -7,6 +7,19 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **What's new, after an update.** The first time you open a new version, a
+  banner lists the main changes, with a link to the help wiki. It shows once,
+  and "What's new" at the bottom of the window brings it back. The notes are
+  part of the app, so nothing is downloaded. New installs don't see it.
+- **Help wiki link** at the bottom of the window. It opens
+  https://localpix.org/wiki/ in your browser when you click it.
+- **A one-time request for a GitHub star.** A small banner above the drop
+  zone, shown once: from the third time you open the app, and only if you
+  have converted something. The app counts its opens in its settings file
+  on your computer, and GitHub opens only if you click the link.
+
 ### Changed
 
 - **PDF pages are now drawn by PDFium**, the engine Chrome uses, instead of
