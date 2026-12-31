@@ -7,6 +7,16 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Connect AI apps.** An AI app on the same computer, such as Claude, ChatGPT
+  or LM Studio, can use LocalPix to convert, resize and compress images, and
+  to look up their format, size and dimensions. Open it with "Connect AI apps"
+  at the bottom of the window. It is off until you turn it on, works only in
+  the folders you pick, never replaces or deletes a file, and removes metadata
+  unless you ask to keep it. The AI app sees file names, sizes, dimensions and
+  error messages, but not your pictures. It adds about 3 MB to the app.
+
 ## [1.5.1] — 2026-12-31
 
 ### Added

@@ -9,21 +9,22 @@
 const os = require('os');
 const path = require('path');
 
-// stdout belongs to the conversation with the AI app. Anything else printed
-// there would break it.
-console.log = console.info = console.debug = console.warn = console.error;
-
 // The same config.json the app uses (electron/main.js). Electron would say
-// where it is, but isn't there to ask.
+// where it is, but isn't there to ask. It names the folder after the `name` in
+// package.json, and only Linux minds that it is in lower case.
 function defaultConfigPath() {
   const base = {
     darwin: () => path.join(os.homedir(), 'Library', 'Application Support'),
     win32: () => process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'),
   }[process.platform] || (() => process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'));
-  return path.join(base(), 'LocalPix', 'config.json');
+  return path.join(base(), 'localpix', 'config.json');
 }
 
-if (require.main === module) {
+function start() {
+  // stdout belongs to the conversation with the AI app. Anything else printed
+  // there would break it.
+  console.log = console.info = console.debug = console.warn = console.error;
+
   const { serveStdio } = require('@modelcontextprotocol/server/stdio');
   const { createServer } = require('../lib/mcp');
   const { version } = require('../package.json');
@@ -33,4 +34,6 @@ if (require.main === module) {
   });
 }
 
-module.exports = { defaultConfigPath };
+if (require.main === module) start();
+
+module.exports = { defaultConfigPath, start };

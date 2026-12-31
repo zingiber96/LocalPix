@@ -93,6 +93,22 @@ function buildPdf(pages) {
   return `${text}trailer\n<< /Size ${at.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
 }
 
+// The files in a zip whose contents are stored uncompressed, by its index.
+function unzip(zip) {
+  const files = {};
+  const end = zip.lastIndexOf('PK\x05\x06');
+  let at = zip.readUInt32LE(end + 16);
+  for (let i = zip.readUInt16LE(end + 10); i > 0; i--) {
+    const size = zip.readUInt32LE(at + 20);
+    const nameLength = zip.readUInt16LE(at + 28);
+    const name = zip.toString('utf8', at + 46, at + 46 + nameLength);
+    const start = zip.readUInt32LE(at + 42) + 30 + nameLength;
+    files[name] = zip.subarray(start, start + size);
+    at += 46 + nameLength;
+  }
+  return files;
+}
+
 async function makeInputs() {
   const plain = sharp({ create: { width: 200, height: 100, channels: 3, background: '#c04020' } });
   await plain.clone().png().toFile(path.join(photos, 'red.png'));
@@ -252,6 +268,22 @@ async function run() {
     check('works through a long list in parts', rounds === 4 && outputs().length === 6, `${rounds} rounds: ${outputs().join()}`);
     await client.close();
   }
+
+  // -- The extension file for Claude ------------------------------------------------
+  const { claudeExtension } = require('../electron/ai-setup');
+  const launch = { command: process.execPath, args: [path.join(root, 'electron', 'mcp.js')], env: { LOCALPIX_CONFIG: configPath } };
+  const files = unzip(claudeExtension(launch, '1.2.3'));
+  const manifest = JSON.parse(files['manifest.json']);
+  check('the Claude extension describes itself', manifest.version === '1.2.3'
+    && manifest.tools.map((t) => t.name).sort().join() === tools.map((t) => t.name).sort().join()
+    && files[manifest.server.entry_point] && files[manifest.icon].length > 1000);
+  const starter = path.join(work, 'starter.cjs');
+  fs.writeFileSync(starter, files['server/index.js']);
+  client = new Client({ name: 'localpix-test', version: '1' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [starter], stderr: 'ignore' }));
+  r = await call('image_info', { paths: [red] });
+  check('the Claude extension starts LocalPix', /200×100/.test(r.text), r.text);
+  await client.close();
 
   check('never tries to go online', !fs.existsSync(networkLog), fs.existsSync(networkLog) ? fs.readFileSync(networkLog, 'utf8') : '');
 }

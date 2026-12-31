@@ -100,9 +100,9 @@ should make converting easier, not turn it into an editor. Version contents and
 order can change as feedback comes in.
 
 ### v1.6 — Connect AI apps
-- 📋 MCP connection, so AI apps on the same computer (such as Claude Desktop)
+- 🚧 MCP connection, so AI apps on the same computer (such as Claude Desktop)
   can convert images with LocalPix
-- 📋 "Connect AI apps" panel: off by default, works only in folders the user
+- 🚧 "Connect AI apps" panel: off by default, works only in folders the user
   allows, never overwrites or deletes files
 
 ### v1.7 — Smart choices
@@ -174,6 +174,9 @@ order can change as feedback comes in.
   footer's user-initiated "Check for updates" makes one anonymous GET to the
   GitHub Releases API — never automatic, never carrying data. Any future
   network touch must meet that same bar and be documented in the README FAQ.
+  The AI app connection (v1.6) keeps to this: it talks to the AI app through
+  stdin and stdout, opens no port, and is off until the user turns it on. It
+  passes on names, sizes, dimensions and errors, never pixels or metadata.
 - **Hybrid decode** — `sharp` owns the hot path (and the byte-identical
   guarantee depends on it); `lib/pdf.js` and `lib/raw.js` own PDF and camera
   RAW; `lib/magick.js` owns everything else. Adding a
