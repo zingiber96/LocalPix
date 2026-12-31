@@ -173,6 +173,13 @@ See [ROADMAP.md](ROADMAP.md) and [Issues](../../issues) for what's planned.
 **What's new in this version?**
 See [CHANGELOG.md](CHANGELOG.md).
 
+## Code signing policy
+
+LocalPix isn't signed yet. The project is preparing an application to the [SignPath Foundation](https://signpath.org/), which signs open source software for free. The [code signing policy](https://localpix.org/code-signing.html) explains how releases are built, who approves them, and what will be signed.
+
+- **Committer, reviewer and approver:** James Folsom ([zingiber96](https://github.com/zingiber96))
+- **Privacy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. See [Checking for updates](#checking-for-updates).
+
 ## Issues, ideas, contributions
 
 - Found a bug or want a feature? [Open an issue](../../issues).
