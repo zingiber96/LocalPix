@@ -27,6 +27,9 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
   out at the same size and look the same apart from small differences in
   edge smoothing. Some badly damaged PDFs that MuPDF could repair now fail
   with a message.
+- **macOS 13 or newer is now required.** Electron, which LocalPix is built on,
+  was updated from version 42 to 45. Version 42 no longer gets security
+  updates, and version 45 doesn't run on macOS 12.
 - Building from source needs Node.js 22 or newer.
 
 ### Fixed
