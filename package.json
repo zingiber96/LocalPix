@@ -15,6 +15,7 @@
     "_prep:win-arm64": "npm install --no-save --include=optional --os=win32 --cpu=arm64 sharp",
     "dist:win": "npm run _prep:win-x64 && electron-builder --win --x64",
     "dist:win-all": "npm run _prep:win-x64 && npm run _prep:win-arm64 && electron-builder --win --x64 --arm64",
+    "dist:store": "electron-builder --win appx --x64",
     "dist:all": "npm run _prep:win-x64 && electron-builder --mac --win --x64"
   },
   "dependencies": {
@@ -79,6 +80,24 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
+    },
+    "appx": {
+      "identityName": "JamesFolsom.LocalPixbyJamesFolsom",
+      "publisher": "CN=65AE0AD2-43B5-47C8-8CFC-20AD4E2C218F",
+      "publisherDisplayName": "James Folsom",
+      "displayName": "LocalPix by James Folsom",
+      "applicationId": "LocalPix",
+      "backgroundColor": "transparent",
+      "languages": [
+        "en-US",
+        "de",
+        "es",
+        "fr",
+        "pt-BR",
+        "ja",
+        "zh-Hans"
+      ],
+      "artifactName": "${productName}-Store-${version}.${ext}"
     }
   }
 }

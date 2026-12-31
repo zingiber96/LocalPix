@@ -7,6 +7,12 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **A Microsoft Store version for Windows**, "LocalPix by James Folsom". It is
+  the same app, except that the Store updates it, so it has no "Check for
+  updates" button. It isn't in the Store yet.
+
 ## [1.5.1] — 2026-12-31
 
 ### Added
