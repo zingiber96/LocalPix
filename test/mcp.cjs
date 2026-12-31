@@ -80,6 +80,7 @@ async function call(name, args, options) {
 }
 const convert = (args, options) => call('convert_images', args, options);
 const outputs = () => fs.readdirSync(out).sort();
+// (Results are read into memory first: Windows won't delete a file that sharp has open.)
 const cleanOut = () => { fs.rmSync(out, { recursive: true, force: true }); dir('out'); };
 
 // A PDF with this many empty pages.
@@ -210,19 +211,19 @@ async function run() {
 
   const side = path.join(photos, 'side.jpg');
   await convert({ paths: [side], format: 'webp' });
-  let meta = await sharp(path.join(out, 'side.webp')).metadata();
+  let meta = await sharp(fs.readFileSync(path.join(out, 'side.webp'))).metadata();
   check('turns photos upright and removes metadata', meta.width === 100 && meta.height === 200 && !meta.exif);
   cleanOut();
   await convert({ paths: [side], format: 'jpeg', metadata: 'keep_all', max_height: 50 });
-  meta = await sharp(path.join(out, 'side.jpg')).metadata();
+  meta = await sharp(fs.readFileSync(path.join(out, 'side.jpg'))).metadata();
   check('keeps metadata when asked, and resizes', meta.height === 50 && meta.width === 25 && meta.exif?.includes('SecretCam'));
   cleanOut();
   await convert({ paths: [red], format: 'png', max_width: 5000 });
-  check('max_width never enlarges', (await sharp(path.join(out, 'red.png')).metadata()).width === 200);
+  check('max_width never enlarges', (await sharp(fs.readFileSync(path.join(out, 'red.png'))).metadata()).width === 200);
   check('refuses two kinds of resize together', (await convert({ paths: [red], format: 'png', max_width: 5, scale_percent: 5 })).error);
   cleanOut();
   await convert({ paths: [path.join(photos, 'moving.gif')], format: 'webp', scale_percent: 50 });
-  meta = await sharp(path.join(out, 'moving.webp')).metadata();
+  meta = await sharp(fs.readFileSync(path.join(out, 'moving.webp'))).metadata();
   check('animations stay animated', meta.pages === 3 && meta.width === 16, JSON.stringify(meta));
 
   cleanOut();
@@ -298,7 +299,7 @@ async function run() {
 }
 
 run().catch((err) => check('ran to the end', false, err.stack)).finally(() => {
-  fs.rmSync(work, { recursive: true, force: true });
+  fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 });
