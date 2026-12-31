@@ -235,6 +235,7 @@
   "Password-protected PDFs now show a clear message instead of converting to a blank page.": "Les PDF protégés par mot de passe affichent désormais un message clair au lieu d’être convertis en page blanche.",
   "PDF pages are now drawn by PDFium, the same engine Chrome uses.": "Les pages PDF sont désormais rendues par PDFium, le moteur utilisé par Chrome.",
   "The help wiki is now linked at the bottom of the window.": "Un lien vers le wiki d’aide se trouve désormais en bas de la fenêtre.",
+  "Support LocalPix": "Soutenir LocalPix",
   "Check for updates": "Rechercher des mises à jour",
   "Are you enjoying LocalPix? Help others find it by starring it on GitHub!": "Vous aimez LocalPix ? Aidez d’autres personnes à le découvrir en lui donnant une étoile sur GitHub !",
   "Open GitHub": "Ouvrir GitHub",
