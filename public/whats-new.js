@@ -13,7 +13,7 @@
   if (typeof module === 'object' && module.exports) module.exports = notes;
   else root.LocalPixWhatsNew = notes;
 })(typeof self !== 'undefined' ? self : this, {
-  version: '1.6.0',
+  version: '1.5.1',
   changes: [
     'Password-protected PDFs now show a clear message instead of converting to a blank page.',
     'PDF pages are now drawn by PDFium, the same engine Chrome uses.',
