@@ -68,6 +68,8 @@ Intel Macs and Windows ARM aren't in the default release but can be built from s
 3. **Tweak quality, effort, or other options** if you want — defaults are sensible for everyday use.
 4. **Click Convert** on a file row or **Convert All** for a batch.
 
+<img alt="LocalPix after converting a JPEG, a RAW photo and a PDF to WebP, with the space saved on each row" src="docs/converted.webp" width="720">
+
 Converted files land in `~/Documents/LocalPix/` by default. Click **Change…** next to the output folder to pick somewhere else; LocalPix remembers your choice between launches.
 
 **Max file size** — the slider under the drop zone caps how large a file can be added (default **250 MB**, up to 2 GB). Files are held in memory while they convert, so a cap keeps one giant file from slowing down or freezing the app on machines with less RAM; anything over the cap is skipped at drop time. Hover the **?** next to the label for the short version.
@@ -156,7 +158,9 @@ LocalPix avoids all of that.
 Yes — open the **Transforms** section in the app (collapsed by default; click the chevron). You can resize (max dimension, percentage, or exact dimensions), rotate in 90° increments, flip horizontally or vertically, crop to a fixed aspect ratio (1:1, 4:3, 3:2, 16:9, or custom), and choose a resampling kernel. Transforms apply in a fixed order — crop → orient → resize — so the result is predictable. Global transforms apply to every file; the pencil button on a file row opens per-file settings (format, options, and transforms) that override the globals for just that file.
 
 **Can I crop to an exact region instead of an aspect ratio?**
-Yes — open a file's per-file settings (pencil button) and click **Crop…** in the Transforms section. Drag to select the region (corner/edge handles, optional aspect lock, live pixel readout); the selection is stored in source pixels and applied before any rotation or resize. Manual crop needs a format the browser can preview (not PSD, HEIF, TIFF, BMP, PDF, JPEG 2000, OpenEXR, or RAW).
+Yes — open a file's per-file settings (pencil button) and click **Open crop overlay…** in the Transforms section. Drag to select the region (corner/edge handles, optional aspect lock, live pixel readout); the selection is stored in source pixels and applied before any rotation or resize. Manual crop needs a format the browser can preview (not PSD, HEIF, TIFF, BMP, PDF, JPEG 2000, OpenEXR, or RAW).
+
+<img alt="The LocalPix crop window with a selection drawn over a photo of purple foxgloves" src="docs/crop.webp" width="380">
 
 **Can I convert an animated GIF to WebP or AVIF?**
 Yes, and back again. Pick the output format and convert as usual; the animation is kept by default. See [Animated images](#animated-images) for the frame rate, loop, and frame options.
