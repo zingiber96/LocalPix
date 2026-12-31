@@ -31,7 +31,7 @@ Grab the right file from the [latest release](../../releases/latest):
 
 | Platform | Download |
 |---|---|
-| **macOS** 12 or newer (Apple Silicon, M1 or newer) | `LocalPix-*-arm64.dmg` |
+| **macOS** 13 or newer (Apple Silicon, M1 or newer) | `LocalPix-*-arm64.dmg` |
 | **Windows** 10 or newer (Intel/AMD) | `LocalPix Setup *.exe` |
 
 Releases from v1.5.0 on include a `SHA256SUMS.txt` file for checking your download.
@@ -46,7 +46,7 @@ Intel Macs and Windows ARM aren't in the default release but can be built from s
 2. Drag **LocalPix** to your **Applications** folder.
 3. **First launch:** macOS will show a warning that *"Apple could not verify LocalPix is free of malicious software."* You only need to get past it once:
    - **macOS 15 Sequoia or newer:** close the warning, open **System Settings → Privacy & Security**, scroll to the LocalPix message, and click **Open Anyway**. The button stays there for about an hour after you try to open the app.
-   - **macOS 12 to 14:** do the same, or **right-click** (or Ctrl-click) the app → **Open** → **Open** in the next dialog.
+   - **macOS 13 and 14:** do the same, or **right-click** (or Ctrl-click) the app → **Open** → **Open** in the next dialog.
 
 > This warning shows for any app that hasn't been signed with Apple's $99/year Developer ID. LocalPix is genuine — the warning is just macOS being cautious about software that hasn't paid for the certificate. After the first launch, you won't be prompted again.
 
