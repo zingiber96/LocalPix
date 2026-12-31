@@ -236,6 +236,8 @@
   "PDF pages are now drawn by PDFium, the same engine Chrome uses.": "Las páginas de los PDF ahora se generan con PDFium, el mismo motor que usa Chrome.",
   "The help wiki is now linked at the bottom of the window.": "Ahora hay un enlace a la wiki de ayuda en la parte inferior de la ventana.",
   "Check for updates": "Buscar actualizaciones",
+  "Are you enjoying LocalPix? Help others find it by starring it on GitHub!": "¿Te gusta LocalPix? ¡Ayuda a otros a encontrarlo dándole una estrella en GitHub!",
+  "Open GitHub": "Abrir GitHub",
   "Checking…": "Buscando…",
   "No releases found.": "No se encontró ninguna versión.",
   "Up to date ✓": "Actualizado ✓",

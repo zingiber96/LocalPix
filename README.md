@@ -7,6 +7,8 @@ Convert between JPEG, PNG, WebP, AVIF, JPEG XL, JPEG 2000, OpenEXR, GIF, TIFF, B
 
 [**Download the latest release →**](../../releases/latest)
 
+Enjoying LocalPix? Help others find it by giving this repo a ⭐ at the top of the page.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshot-light.png">
@@ -136,7 +138,7 @@ SVG is a vector format; converting a photo to SVG is a fundamentally different t
 No. Everything happens on your computer. There's no analytics, no telemetry, no "phone home." You can verify by disconnecting from the internet or watching your firewall — LocalPix will keep working.
 
 The one deliberate exception: clicking **Check for updates** in the footer makes a single anonymous request to
-`https://api.github.com/repos/zingiber96/LocalPix/releases/latest` to compare version numbers. It carries no identifiers and no data about you or your images, it never runs in the background or on launch, and nothing is downloaded — if a newer version exists you get a link to the release page, and that's it. Don't click the button and LocalPix never touches the network. The what's new notes shown after an update are part of the app, and links such as the help wiki open in your browser only when you click them.
+`https://api.github.com/repos/zingiber96/LocalPix/releases/latest` to compare version numbers. It carries no identifiers and no data about you or your images, it never runs in the background or on launch, and nothing is downloaded — if a newer version exists you get a link to the release page, and that's it. Don't click the button and LocalPix never touches the network. The what's new notes shown after an update are part of the app. A few links, such as **Help wiki**, **Report a mistake** and the one-time request for a GitHub star, open a page in your browser, and only when you click them.
 
 **Does it work offline?**
 Yes — once installed, you can be completely offline and LocalPix still works.

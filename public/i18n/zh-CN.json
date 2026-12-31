@@ -236,6 +236,8 @@
   "PDF pages are now drawn by PDFium, the same engine Chrome uses.": "PDF 页面现在由 PDFium 渲染，与 Chrome 使用的引擎相同。",
   "The help wiki is now linked at the bottom of the window.": "窗口底部现已添加帮助 Wiki 的链接。",
   "Check for updates": "检查更新",
+  "Are you enjoying LocalPix? Help others find it by starring it on GitHub!": "喜欢 LocalPix 吗？在 GitHub 上点个星标，帮助更多人发现它！",
+  "Open GitHub": "打开 GitHub",
   "Checking…": "正在检查…",
   "No releases found.": "没有找到任何版本。",
   "Up to date ✓": "已是最新版本 ✓",

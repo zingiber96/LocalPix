@@ -211,7 +211,7 @@ ipcMain.handle('localpix:set-language', (_event, code) => {
 // Small choices the page remembers between launches, stored in config.json as
 // { settings: { name: text } }. Synchronous so the saved theme applies before
 // the window first draws. Saving null forgets a setting.
-const SETTING_NAMES = ['theme', 'filename-template', 'max-file-size-idx', 'last-version'];
+const SETTING_NAMES = ['theme', 'filename-template', 'max-file-size-idx', 'last-version', 'has-converted', 'star-asked'];
 ipcMain.on('localpix:get-settings', (event) => { event.returnValue = readConfig().settings || {}; });
 ipcMain.handle('localpix:save-setting', (_event, name, value) => {
   if (!SETTING_NAMES.includes(name)) throw new Error('Unknown setting.');
@@ -261,7 +261,20 @@ function applyDockIcon() {
 
 nativeTheme.on('updated', applyDockIcon);
 
+// How often the window has been opened, so the page can wait a while before
+// asking for a GitHub star. Kept in config.json and never sent anywhere.
+function countOpen() {
+  try {
+    const cfg = readConfig();
+    const opens = (Number(cfg.settings?.['open-count']) || 0) + 1;
+    writeConfig({ ...cfg, settings: { ...cfg.settings, 'open-count': String(opens) } });
+  } catch (e) {
+    // Not worth stopping the app for.
+  }
+}
+
 function createWindow() {
+  countOpen();
   mainWindow = new BrowserWindow({
     width: 960,
     height: 800,

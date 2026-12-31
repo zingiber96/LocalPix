@@ -236,6 +236,8 @@
   "PDF pages are now drawn by PDFium, the same engine Chrome uses.": "PDF ページの描画に、Chrome と同じエンジンの PDFium を使うようになりました。",
   "The help wiki is now linked at the bottom of the window.": "ウィンドウの下部にヘルプ Wiki へのリンクを追加しました。",
   "Check for updates": "アップデートを確認",
+  "Are you enjoying LocalPix? Help others find it by starring it on GitHub!": "LocalPix はお役に立っていますか？GitHub でスターを付けると、ほかの人にも見つけてもらいやすくなります。",
+  "Open GitHub": "GitHub を開く",
   "Checking…": "確認中…",
   "No releases found.": "リリースが見つかりませんでした。",
   "Up to date ✓": "最新です ✓",
