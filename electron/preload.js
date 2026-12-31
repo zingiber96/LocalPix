@@ -5,6 +5,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('localpix', {
+  // True only in the copy installed from the Microsoft Store.
+  isStoreApp:         process.windowsStore === true,
   getOutputFolder:    () => ipcRenderer.invoke('localpix:get-output-folder'),
   selectOutputFolder: () => ipcRenderer.invoke('localpix:select-output-folder'),
   openOutputFolder:   () => ipcRenderer.invoke('localpix:open-output-folder'),
