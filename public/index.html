@@ -1242,6 +1242,45 @@
       font-size: 12.5px;
     }
 
+    /* --- Banner --------------------------------------------------------- */
+
+    /* One short message above the drop zone (see showBanner). It is part of
+       the page, never on top of it, so nothing is blocked while it shows. */
+    .banner {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 16px;
+      padding: 8px 8px 8px 14px;
+      background: var(--accent-soft);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 12.5px;
+    }
+    .banner[hidden] { display: none; }
+    .banner-text { flex: 1; }
+    .banner-text div:not(:last-child) { font-weight: 600; } /* a heading for the list */
+    .banner-text ul { margin: 4px 0 0; padding-left: 18px; }
+    .banner-link {
+      color: var(--accent);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .banner-close {
+      width: 24px;
+      height: 24px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      background: none;
+      border: none;
+      border-radius: var(--radius-sm);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .banner-close:hover { color: var(--text); background: var(--surface-hover); }
+    .banner-close svg { width: 12px; height: 12px; }
+
     /* --- Footer --------------------------------------------------------- */
 
     .app-footer {
@@ -1669,6 +1708,9 @@
     </div>
   </header>
 
+  <!-- Filled in by showBanner() -->
+  <div class="banner" id="banner" role="status" hidden></div>
+
   <!-- Drop zone -------------------------------------------------------- -->
   <section class="section">
     <div id="drop-zone">
@@ -1878,8 +1920,12 @@
   </section>
 
   <footer class="app-footer">
-    LocalPix · <span id="footer-version">v1.5.0</span> · <span data-i18n>offline image converter</span> ·
-    <button class="footer-link" id="update-check-btn" type="button" data-i18n>Check for updates</button><span id="update-check-result" aria-live="polite"></span>
+    LocalPix · <span id="footer-version">v1.5.1</span> · <span data-i18n>offline image converter</span> ·
+    <!-- Links open in the browser, and only when clicked. -->
+    <a class="footer-link" href="https://localpix.org/wiki/" target="_blank" rel="noopener noreferrer" data-i18n>Help wiki</a> ·
+    <span id="whats-new-footer" hidden><button class="footer-link" id="whats-new-btn" type="button" data-i18n>What's new</button> ·</span>
+    <button class="footer-link" id="update-check-btn" type="button" data-i18n>Check for updates</button><span id="update-check-result" aria-live="polite"></span> ·
+    <a class="footer-link" id="donate-link" href="https://github.com/sponsors/zingiber96" target="_blank" rel="noopener noreferrer" data-i18n>Donate</a>
     <!-- Only shown in languages no native speaker has checked (see i18n.js). -->
     <div id="translation-note" hidden>
       <span data-i18n>Machine translation · may contain mistakes</span> ·
@@ -1893,6 +1939,8 @@
 <script src="animation-core.js"></script>
 <!-- Languages; the desktop app's menus use the same file. -->
 <script src="i18n.js"></script>
+<!-- The notes shown after an update. -->
+<script src="whats-new.js"></script>
 <script>
   // ---------------------------------------------------------------------------
   // Languages. Wrap any text people will read in t(), or in tn() if it counts
@@ -3577,6 +3625,7 @@
       }
 
       entry.state = 'done';
+      if (!savedSettings.get('has-converted')) savedSettings.set('has-converted', 'yes');
       entry.convertedName = results[0].convertedName;
       const totalSize = results.reduce((s, d) => s + d.convertedSize, 0);
       entry.convertedSize = totalSize;
@@ -3867,7 +3916,8 @@
     outputFolderPathEl.title = path || '';
   }
 
-  (async function initOutputFolder() {
+  // Settles once appVersion is known, or can't be.
+  const configLoaded = (async function initOutputFolder() {
     try {
       const resp = await fetch('/api/config');
       const cfg = await resp.json();
@@ -3925,6 +3975,39 @@
     }
     return false;
   }
+
+  // -- What's new ---------------------------------------------------------------
+  // The notes in whats-new.js, shown once after an update and at any time from
+  // the footer. Never on a first install, where nothing is new.
+  function showWhatsNewBanner() {
+    showBanner({
+      text: t("What's new in LocalPix {version}", { version: LocalPixWhatsNew.version }),
+      items: LocalPixWhatsNew.changes.map((change) => t(change)),
+      links: [{ label: t('Need help? Visit the wiki'), href: 'https://localpix.org/wiki/' }],
+    });
+  }
+
+  // Shows the notes if this is the first open since an update that has some.
+  // Returns whether it did.
+  function showWhatsNewIfUpdated() {
+    if (!appVersion) return false;
+    const { version } = LocalPixWhatsNew;
+    if (isNewerVersion(version, appVersion)) return false; // notes for a release still being worked on
+    document.getElementById('whats-new-footer').hidden = false;
+
+    // The desktop app records the version itself on a first install, so there
+    // a missing one means an update from 1.5.0 or older, which didn't keep it.
+    const last = savedSettings.get('last-version') || (savedSettings.desktop ? '0' : appVersion);
+    savedSettings.set('last-version', appVersion);
+    if (!isNewerVersion(version, last)) return false;
+    showWhatsNewBanner();
+    return true;
+  }
+
+  document.getElementById('whats-new-btn').addEventListener('click', () => {
+    showWhatsNewBanner();
+    window.scrollTo({ top: 0 });
+  });
 
   updateCheckBtn.addEventListener('click', async () => {
     updateCheckBtn.disabled = true;
@@ -4828,6 +4911,57 @@
     } else {
       select.value = 'en';
     }
+  })();
+
+  // -- Banner ---------------------------------------------------------------
+  // Shows one message above the drop zone. `text`, each link's `label` and the
+  // optional `items` (a short bulleted list) are t() messages. Links open in the system browser, and only when clicked.
+  // Following a link or pressing the close button puts the banner away.
+  function showBanner({ text, items = [], links = [], onClose = () => {} }) {
+    const banner = document.getElementById('banner');
+    const close = () => {
+      banner.hidden = true;
+      banner.replaceChildren();
+      onClose();
+    };
+    banner.replaceChildren(
+      el('div', { class: 'banner-text' },
+        el('div', { text }),
+        items.length > 0 && el('ul', {}, items.map((item) => el('li', { text: item })))),
+      ...links.map(({ label, href }) => el('a', {
+        class: 'banner-link', href, target: '_blank', rel: 'noopener noreferrer', text: label,
+        // After the click has opened the link, not during it.
+        onclick: () => setTimeout(close),
+      })),
+      el('button', { class: 'banner-close', type: 'button', 'aria-label': t('Close'), onclick: close },
+        svgEl('svg', { viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'aria-hidden': 'true' },
+          svgEl('path', { d: 'M3 3l10 10M13 3L3 13' }))),
+    );
+    banner.hidden = false;
+  }
+
+  // Asks for a GitHub star once, ever: from the third time the desktop app is
+  // opened, and only if it has converted something before. The count and the
+  // rest stay in config.json on this computer.
+  const OPENS_BEFORE_STAR_REQUEST = 3;
+  function showStarRequest() {
+    if (!savedSettings.desktop) return false;
+    if (Number(savedSettings.get('open-count')) < OPENS_BEFORE_STAR_REQUEST) return false;
+    if (!savedSettings.get('has-converted') || savedSettings.get('star-asked')) return false;
+    // Saved when it shows, so ignoring it counts as an answer too.
+    savedSettings.set('star-asked', 'yes');
+    showBanner({
+      text: t('Are you enjoying LocalPix? Help others find it by starring it on GitHub!'),
+      links: [{ label: t('Open GitHub'), href: 'https://github.com/zingiber96/LocalPix' }],
+    });
+    return true;
+  }
+
+  // At most one banner each time the app opens, most important first.
+  (async function showStartupBanner() {
+    await configLoaded;
+    if (showWhatsNewIfUpdated()) return; // the star request waits for the next open
+    showStarRequest();
   })();
 
   // -- Theme toggle ---------------------------------------------------------

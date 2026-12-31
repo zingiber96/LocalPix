@@ -31,7 +31,11 @@ const unquote = (s) => s.replace(/\\(.)/g, '$1');
 for (const source of [html, main]) {
   for (const m of source.matchAll(new RegExp(String.raw`\bt\(\s*${STRING}`, 'g'))) texts.add(unquote(m[1]));
 }
+for (const m of html.matchAll(/\bt\(\s*"([^"\\\n]*)"/g)) texts.add(m[1]);
 for (const m of html.matchAll(new RegExp(String.raw`\btn\(\s*${STRING}\s*,\s*${STRING}`, 'g'))) texts.add(unquote(m[2]));
+
+const whatsNew = require('../public/whats-new');
+whatsNew.changes.forEach((text) => texts.add(text));
 
 const serverList = /const SERVER_MESSAGES = \[([\s\S]*?)\]\.map/.exec(html)[1];
 for (const m of serverList.matchAll(new RegExp(STRING, 'g'))) texts.add(unquote(m[1]));
@@ -86,6 +90,17 @@ for (const code of files) {
     for (const text of missing) console.log(`        ${JSON.stringify(text)}`);
   }
 }
+
+// -- What's new ----------------------------------------------------------------
+// Between releases the notes may already be for the next version. When a
+// release is cut, CHANGELOG.md has nothing left under Unreleased, and then the
+// notes must be for that release.
+const { version } = require('../package.json');
+const unreleased = (/^## \[Unreleased\]([\s\S]*?)(?=^## \[|$(?![\s\S]))/m.exec(read('CHANGELOG.md')) || ['', ''])[1].trim();
+check("the what's new notes are for this release", unreleased !== '' || whatsNew.version === version,
+  `public/whats-new.js is for ${whatsNew.version}, package.json is ${version}`);
+check("the what's new notes are short", whatsNew.changes.length >= 1 && whatsNew.changes.length <= 4,
+  `${whatsNew.changes.length} changes`);
 
 // -- The lookup itself ---------------------------------------------------------
 check('picks the closest language',

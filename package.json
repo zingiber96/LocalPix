@@ -1,6 +1,6 @@
 {
   "name": "localpix",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Local, offline image converter — batch-convert between JPEG, PNG, WebP, AVIF, GIF, TIFF, BMP, ICO and more.",
   "license": "MIT",
   "author": "James Folsom",
@@ -18,16 +18,16 @@
     "dist:all": "npm run _prep:win-x64 && electron-builder --mac --win --x64"
   },
   "dependencies": {
+    "@hyzyla/pdfium": "^3.0.1",
     "@imagemagick/magick-wasm": "^0.0.40",
     "express": "^4.22.3",
     "express-rate-limit": "^8.7.1",
     "flashraw": "^0.7.0",
     "multer": "^2.5.0",
-    "mupdf": "^1.27.0",
     "sharp": "^0.35.5"
   },
   "devDependencies": {
-    "electron": "^42.11.18",
+    "electron": "^45.8.3",
     "electron-builder": "^26.18.0"
   },
   "overrides": {
@@ -51,13 +51,15 @@
       "assets/**/*",
       "server.js",
       "public/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/@hyzyla/pdfium/dist/*.base64*",
+      "!node_modules/@hyzyla/pdfium/dist/*.esm.*"
     ],
     "asarUnpack": [
       "node_modules/sharp/**/*",
       "node_modules/@img/**/*",
       "node_modules/@imagemagick/**/*",
-      "node_modules/mupdf/**/*",
+      "node_modules/@hyzyla/pdfium/**/*",
       "node_modules/flashraw/**/*"
     ],
     "mac": {

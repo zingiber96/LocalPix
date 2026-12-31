@@ -154,7 +154,7 @@ async function buildSourcePipeline(file, sourceKind, { density, pdfPage, keepMet
   }
 
   if (sourceKind === 'pdf') {
-    // mupdf rasterises one page (1-based, clamped to the document) at the
+    // PDFium rasterises one page (1-based, clamped to the document) at the
     // same density used for SVG input, then re-enters the sharp pipeline.
     const { png } = await pdf.renderPageToPng(file.buffer, { page: pdfPage, density });
     return sharp(png);

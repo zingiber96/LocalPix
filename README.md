@@ -7,6 +7,8 @@ Convert between JPEG, PNG, WebP, AVIF, JPEG XL, JPEG 2000, OpenEXR, GIF, TIFF, B
 
 [**Download the latest release →**](../../releases/latest)
 
+Enjoying LocalPix? Help others find it by giving this repo a ⭐ at the top of the page.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshot-light.png">
@@ -31,7 +33,7 @@ Grab the right file from the [latest release](../../releases/latest):
 
 | Platform | Download |
 |---|---|
-| **macOS** 12 or newer (Apple Silicon, M1 or newer) | `LocalPix-*-arm64.dmg` |
+| **macOS** 13 or newer (Apple Silicon, M1 or newer) | `LocalPix-*-arm64.dmg` |
 | **Windows** 10 or newer (Intel/AMD) | `LocalPix Setup *.exe` |
 
 Releases from v1.5.0 on include a `SHA256SUMS.txt` file for checking your download.
@@ -46,7 +48,7 @@ Intel Macs and Windows ARM aren't in the default release but can be built from s
 2. Drag **LocalPix** to your **Applications** folder.
 3. **First launch:** macOS will show a warning that *"Apple could not verify LocalPix is free of malicious software."* You only need to get past it once:
    - **macOS 15 Sequoia or newer:** close the warning, open **System Settings → Privacy & Security**, scroll to the LocalPix message, and click **Open Anyway**. The button stays there for about an hour after you try to open the app.
-   - **macOS 12 to 14:** do the same, or **right-click** (or Ctrl-click) the app → **Open** → **Open** in the next dialog.
+   - **macOS 13 and 14:** do the same, or **right-click** (or Ctrl-click) the app → **Open** → **Open** in the next dialog.
 
 > This warning shows for any app that hasn't been signed with Apple's $99/year Developer ID. LocalPix is genuine — the warning is just macOS being cautious about software that hasn't paid for the certificate. After the first launch, you won't be prompted again.
 
@@ -86,7 +88,8 @@ JPEG · PNG · WebP · AVIF · GIF · **HEIF/HEIC** · TIFF · BMP · **SVG** ·
 
 PDF input converts one page, picked with the **PDF page to convert** field that
 appears when a PDF is in the list, or every page with **Convert all pages**. Pages are
-rasterised at 192 dpi via [MuPDF](https://mupdf.com/), fully offline.
+rasterised at 192 dpi via [PDFium](https://pdfium.googlesource.com/pdfium/), fully offline.
+Password-protected PDFs have to be unlocked first.
 
 Animated GIF, WebP, and AVIF files are read with all their frames. See
 [Animated images](#animated-images).
@@ -135,7 +138,7 @@ SVG is a vector format; converting a photo to SVG is a fundamentally different t
 No. Everything happens on your computer. There's no analytics, no telemetry, no "phone home." You can verify by disconnecting from the internet or watching your firewall — LocalPix will keep working.
 
 The one deliberate exception: clicking **Check for updates** in the footer makes a single anonymous request to
-`https://api.github.com/repos/zingiber96/LocalPix/releases/latest` to compare version numbers. It carries no identifiers and no data about you or your images, it never runs in the background or on launch, and nothing is downloaded — if a newer version exists you get a link to the release page, and that's it. Don't click the button and LocalPix never touches the network.
+`https://api.github.com/repos/zingiber96/LocalPix/releases/latest` to compare version numbers. It carries no identifiers and no data about you or your images, it never runs in the background or on launch, and nothing is downloaded — if a newer version exists you get a link to the release page, and that's it. Don't click the button and LocalPix never touches the network. The what's new notes shown after an update are part of the app. A few links, such as **Help wiki**, **Donate**, **Report a mistake** and the one-time request for a GitHub star, open a page in your browser, and only when you click them.
 
 **Does it work offline?**
 Yes — once installed, you can be completely offline and LocalPix still works.
@@ -170,6 +173,13 @@ See [ROADMAP.md](ROADMAP.md) and [Issues](../../issues) for what's planned.
 **What's new in this version?**
 See [CHANGELOG.md](CHANGELOG.md).
 
+## Code signing policy
+
+LocalPix isn't signed yet. The project is preparing an application to the [SignPath Foundation](https://signpath.org/), which signs open source software for free. The [code signing policy](https://localpix.org/code-signing.html) explains how releases are built, who approves them, and what will be signed.
+
+- **Committer, reviewer and approver:** James Folsom ([zingiber96](https://github.com/zingiber96))
+- **Privacy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. See [Checking for updates](#checking-for-updates).
+
 ## Issues, ideas, contributions
 
 - Found a bug or want a feature? [Open an issue](../../issues).
@@ -183,7 +193,7 @@ LocalPix is an Electron app wrapping a Node.js HTTP server. The renderer is a si
 
 - **[sharp](https://sharp.pixelplumbing.com/)** — native libvips bindings, used for the hot path (JPEG, PNG, WebP, AVIF, GIF, TIFF). Fast and battle-tested.
 - **[@imagemagick/magick-wasm](https://github.com/dlemstra/magick-wasm)** — ImageMagick compiled to WebAssembly, used for HEIC, PSD, BMP, JPEG XL, JPEG 2000, and OpenEXR. Slower than sharp on common formats but supports ~270 formats out of the box.
-- **[mupdf](https://mupdf.com/)** — renders PDF pages.
+- **[@hyzyla/pdfium](https://github.com/hyzyla/pdfium)** — PDFium, the PDF engine in Chrome, compiled to WebAssembly. Renders PDF pages.
 - **[flashraw](https://www.npmjs.com/package/flashraw)** — decodes camera RAW files, compiled to WebAssembly.
 
 Adding a new format is one dispatch table entry per side (server + frontend config). No new dependencies needed.
@@ -195,7 +205,8 @@ LocalPix/
 ├── server.js              # Express server + ENCODERS dispatch table
 ├── lib/
 │   ├── magick.js          # Lazy-init wrapper around magick-wasm
-│   ├── pdf.js             # PDF page rendering (MuPDF)
+│   ├── pdf.js             # PDF page rendering (PDFium)
+│   ├── fonts/             # Font for Chinese, Japanese and Korean PDFs that don't embed one
 │   ├── raw.js             # Camera RAW decoding (flashraw)
 │   ├── animation.js       # Reads and writes animated GIF, WebP and AVIF
 │   ├── avif-worker.js     # Worker thread for animated AVIF
@@ -216,7 +227,7 @@ LocalPix/
 
 ### Requirements
 
-- [Node.js](https://nodejs.org/) v20.9+ and npm
+- [Node.js](https://nodejs.org/) v22+ and npm
 
 ### Run from source
 
@@ -290,11 +301,11 @@ When you add interface text, wrap it in `t('…')` (or `tn('{n} file', '{n} file
 | `multer` | Multipart upload handling |
 | `sharp` | Native image processing for the hot path |
 | `@imagemagick/magick-wasm` | WASM ImageMagick for the long-tail formats |
-| `mupdf` | Renders PDF pages |
+| `@hyzyla/pdfium` | WASM build of PDFium, renders PDF pages |
 | `flashraw` | WASM decoder for camera RAW files |
 
 ### Contributing
 
-Pull requests welcome. For substantive changes (new features, architectural shifts), open an issue first to discuss the approach.
+Pull requests welcome, into the `dev` branch. For substantive changes (new features, architectural shifts), open an issue first to discuss the approach. See [CONTRIBUTING.md](CONTRIBUTING.md) for the details, and [SECURITY.md](SECURITY.md) for reporting a security problem privately.
 
 The codebase aims to be readable without a deep dive — single-file frontend, single-file server, no transpilation step on the renderer side. If something feels mysterious, that's a documentation bug; let me know.

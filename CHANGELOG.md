@@ -5,6 +5,42 @@ All notable changes to LocalPix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project loosely follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [1.5.1] — 2026-12-31
+
+### Added
+
+- **What's new, after an update.** The first time you open a new version, a
+  banner lists the main changes, with a link to the help wiki. It shows once,
+  and "What's new" at the bottom of the window brings it back. The notes are
+  part of the app, so nothing is downloaded. New installs don't see it.
+- **Help wiki link** at the bottom of the window. It opens
+  https://localpix.org/wiki/ in your browser when you click it.
+- **Donate link** at the bottom of the window. It opens LocalPix's GitHub
+  Sponsors page in your browser when you click it.
+- **A one-time request for a GitHub star.** A small banner above the drop
+  zone, shown once: from the third time you open the app, and only if you
+  have converted something. The app counts its opens in its settings file
+  on your computer, and GitHub opens only if you click the link.
+
+### Changed
+
+- **PDF pages are now drawn by PDFium**, the engine Chrome uses, instead of
+  MuPDF. MuPDF's AGPL license didn't fit LocalPix's MIT license. Pages come
+  out at the same size and look the same apart from small differences in
+  edge smoothing. Some badly damaged PDFs that MuPDF could repair now fail
+  with a message.
+- **macOS 13 or newer is now required.** Electron, which LocalPix is built on,
+  was updated from version 42 to 45. Version 42 no longer gets security
+  updates, and version 45 doesn't run on macOS 12.
+- Building from source needs Node.js 22 or newer.
+
+### Fixed
+
+- **Password-protected PDFs** now fail with a message that says a password
+  is needed. Before, they could convert to a blank or garbled page.
+
 ## [1.5.0] — 2026-12-24
 
 ### Added
