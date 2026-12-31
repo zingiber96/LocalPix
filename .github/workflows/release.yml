@@ -132,6 +132,21 @@ jobs:
         shell: bash
         run: npx electron-builder ${{ matrix.builder_args }} --publish never
 
+      - name: Check the AI app connection in the built app
+        # AI apps start the installed program itself, so test it and not just
+        # the source: a file left out of the package would only show up here.
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            CONTENTS="$(echo release/mac*/LocalPix.app/Contents)"
+            export LOCALPIX_MCP_COMMAND="$CONTENTS/MacOS/LocalPix"
+            export LOCALPIX_MCP_SCRIPT="$CONTENTS/Resources/app.asar/electron/mcp.js"
+          else
+            export LOCALPIX_MCP_COMMAND="release/win-unpacked/LocalPix.exe"
+            export LOCALPIX_MCP_SCRIPT="release/win-unpacked/resources/app.asar/electron/mcp.js"
+          fi
+          node test/mcp.cjs
+
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:

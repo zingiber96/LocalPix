@@ -50,9 +50,15 @@ fs.writeFileSync(blocker, `
   dns.lookup = refuse('dns'); dgram.createSocket = refuse('udp'); globalThis.fetch = refuse('fetch');
 `);
 
+// AI apps are given full paths, so turn what the environment holds into those.
+const packaged = process.env.LOCALPIX_MCP_COMMAND && {
+  command: path.resolve(process.env.LOCALPIX_MCP_COMMAND),
+  script: path.resolve(process.env.LOCALPIX_MCP_SCRIPT),
+};
+
 async function connect({ mode, script, onStart } = {}) {
-  const command = process.env.LOCALPIX_MCP_COMMAND || process.execPath;
-  const args = script ? ['-e', script] : [process.env.LOCALPIX_MCP_SCRIPT || path.join(root, 'electron', 'mcp.js')];
+  const command = packaged ? packaged.command : process.execPath;
+  const args = script ? ['-e', script] : [packaged ? packaged.script : path.join(root, 'electron', 'mcp.js')];
   const client = new Client({ name: 'localpix-test', version: '1' },
     mode ? { versionNegotiation: { mode } } : undefined);
   const transport = new StdioClientTransport({
@@ -64,7 +70,6 @@ async function connect({ mode, script, onStart } = {}) {
     stderr: 'ignore',
   });
   await client.connect(transport);
-  onStart?.(transport);
   return client;
 }
 
@@ -252,7 +257,7 @@ async function run() {
     client.getNegotiatedProtocolVersion());
   await client.close();
 
-  if (!process.env.LOCALPIX_MCP_COMMAND) {
+  if (!packaged) {
     client = await connect({ script: `
       const { serveStdio } = require('@modelcontextprotocol/server/stdio');
       const { createServer } = require('./lib/mcp');
@@ -271,7 +276,11 @@ async function run() {
 
   // -- The extension file for Claude ------------------------------------------------
   const { claudeExtension } = require('../electron/ai-setup');
-  const launch = { command: process.execPath, args: [path.join(root, 'electron', 'mcp.js')], env: { LOCALPIX_CONFIG: configPath } };
+  const launch = {
+    command: packaged ? packaged.command : process.execPath,
+    args: [packaged ? packaged.script : path.join(root, 'electron', 'mcp.js')],
+    env: { ELECTRON_RUN_AS_NODE: '1', LOCALPIX_CONFIG: configPath },
+  };
   const files = unzip(claudeExtension(launch, '1.2.3'));
   const manifest = JSON.parse(files['manifest.json']);
   check('the Claude extension describes itself', manifest.version === '1.2.3'

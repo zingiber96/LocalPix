@@ -100,9 +100,9 @@ should make converting easier, not turn it into an editor. Version contents and
 order can change as feedback comes in.
 
 ### v1.6 — Connect AI apps
-- 🚧 MCP connection, so AI apps on the same computer (such as Claude Desktop)
+- 🔨 MCP connection, so AI apps on the same computer (such as Claude Desktop)
   can convert images with LocalPix
-- 🚧 "Connect AI apps" panel: off by default, works only in folders the user
+- 🔨 "Connect AI apps" panel: off by default, works only in folders the user
   allows, never overwrites or deletes files
 
 ### v1.7 — Smart choices
