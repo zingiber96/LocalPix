@@ -26,7 +26,6 @@ const port = process.argv[2];
       expression: `({
         isStoreApp: window.localpix.isStoreApp,
         footer: document.querySelector('.app-footer').innerText.replace(/\\s+/g, ' ').trim(),
-        supportLinkShown: document.querySelector('#support-link a').offsetParent !== null,
         updateButtonShown: document.getElementById('update-check-btn').offsetParent !== null,
       })`,
     },

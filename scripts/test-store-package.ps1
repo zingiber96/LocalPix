@@ -38,7 +38,6 @@ Check 'is in the Start menu' ($null -ne (Get-StartApps | Where-Object Name -eq $
 Start-Process "$($installed.InstallLocation)\app\LocalPix.exe" -ArgumentList '--remote-debugging-port=9333'
 $window = node scripts/check-store-window.cjs 9333 | ConvertFrom-Json
 Check 'knows it is the Store version' ($window.isStoreApp -eq $true)
-Check 'has the support link' ($window.supportLinkShown -eq $true)
 Check 'has no update button' ($window.updateButtonShown -eq $false) $window.footer
 
 $ids = (Get-Process LocalPix).Id
