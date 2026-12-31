@@ -88,23 +88,57 @@ Theme: complete, granular control over every conversion.
 
 ## Planned
 
-### v1.6 — Smart choices
+LocalPix stays a simple, lightweight, offline image converter. New features
+should make converting easier, not turn it into an editor. Version contents and
+order can change as feedback comes in.
+
+### v1.5.1 — Maintenance
+- 🔨 PDFium replaces MuPDF for PDF input (MuPDF's AGPL license didn't fit MIT)
+- 🔨 Clear message for password-protected PDFs
+- 🔨 Electron 45 (needs macOS 13 or newer)
+- 🔨 What's new banner after an update, help wiki link, one-time star request
+
+### v1.6 — Connect AI apps
+- 📋 MCP connection, so AI apps on the same computer (such as Claude Desktop)
+  can convert images with LocalPix
+- 📋 "Connect AI apps" panel: off by default, works only in folders the user
+  allows, never overwrites or deletes files
+
+### v1.7 — Smart choices
 - 📋 Live quality preview with size estimate
 - 📋 Before/after compare slider
 - 📋 "Recommended format" suggestion per source
 - 📋 Quality cheat-sheet tooltips
 - 📋 Optional SSIM / perceptual-quality score
 
-### Later — Bigger batches
-- 📋 Folder drag-and-drop → recursive conversion
-- 📋 Output organization (mirror structure / flat / group by format)
+### v1.8 — Bigger batches
+- 📋 Drop in a whole folder, including its subfolders
+- 📋 Output organization (mirror the folder structure / flat / group by format)
+- 📋 Target file size ("make it under 500 KB"): LocalPix finds the quality
+  that fits the limit
 
-### Later — Power tools
-- 📋 `localpix` CLI binary (shared dispatch core with the server)
-- 📋 Drag-out to Finder / Explorer
-- 📋 OS shell integration (macOS Quick Action / Windows "Send To")
-- 📋 Preset import/export as JSON
+### v1.9 — Fits into your computer
+- 📋 Right-click a file to convert it (macOS Quick Action / Windows "Send To")
 - 📋 File association ("Open with LocalPix")
+- 📋 Drag results out to Finder / Explorer
+- 📋 Preset import/export as JSON, to share presets as files
+- 📋 Watch folder: converts anything dropped into it while the app is open
+
+### v2.0 — Ready for everyone
+- 📋 Signed installers, without Gatekeeper/SmartScreen warnings
+- 📋 Automatic updates, only for people who opt in (the "Local-only" rule below
+  allows no automatic network calls today, so it changes with this)
+- 📋 Intel Mac and Windows ARM downloads with every release
+- 📋 Interface languages checked by native speakers
+
+### After v2.0
+- 📋 `localpix` command-line tool (shared dispatch core with the server)
+- 📋 PDF output, including combining images into one PDF
+- 📋 Text or logo watermarks
+
+### Not planned
+- Background removal and touch-ups. Other apps do these better.
+- AI upscaling, for now. It would make the app much bigger.
 
 ---
 
@@ -115,10 +149,10 @@ Theme: complete, granular control over every conversion.
 | GitHub Actions release pipeline | ✅ done (v1.1.1) |
 | CI smoke workflow | ✅ done (v1.2.0) |
 | README hero screenshot | ✅ done |
-| Code signing + notarization (removes Gatekeeper/SmartScreen warnings) | 📋 pending — currently ad-hoc signed (`identity: "-"`) |
-| `electron-updater` auto-update | ⏸️ deferred — manual update check (v1.4.2) covers notification; full auto-update is blocked on macOS by ad-hoc signing (Squirrel.Mac requires a Developer ID cert), i.e. on the code-signing row above |
+| Code signing + notarization (removes Gatekeeper/SmartScreen warnings) | 📋 planned for v2.0 — currently ad-hoc signed (`identity: "-"`) |
+| `electron-updater` auto-update | ⏸️ planned for v2.0, opt-in — until then the manual update check (v1.4.2) covers notification. Full auto-update is blocked on macOS by ad-hoc signing (Squirrel.Mac requires a Developer ID cert), i.e. on the code-signing row above |
 | Submit to `awesome-*` lists (public-launch task) | 📋 not started |
-| macOS Intel + Windows ARM builds | 📋 available via scripts, not in the default release set |
+| macOS Intel + Windows ARM builds | 📋 planned for v2.0 — available via scripts, not in the default release set |
 
 ---
 
