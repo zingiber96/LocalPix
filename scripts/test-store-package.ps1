@@ -39,6 +39,7 @@ Start-Process "$($installed.InstallLocation)\app\LocalPix.exe" -ArgumentList '--
 $window = node scripts/check-store-window.cjs 9333 | ConvertFrom-Json
 Check 'knows it is the Store version' ($window.isStoreApp -eq $true)
 Check 'has no update button' ($window.updateButtonShown -eq $false) $window.footer
+Check 'has the donate link' ($window.donateLinkShown -eq $true) $window.footer
 
 $ids = (Get-Process LocalPix).Id
 $port = (Get-NetTCPConnection -State Listen | Where-Object { $ids -contains $_.OwningProcess -and $_.LocalPort -ne 9333 } | Select-Object -First 1).LocalPort

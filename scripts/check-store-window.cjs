@@ -27,6 +27,7 @@ const port = process.argv[2];
         isStoreApp: window.localpix.isStoreApp,
         footer: document.querySelector('.app-footer').innerText.replace(/\\s+/g, ' ').trim(),
         updateButtonShown: document.getElementById('update-check-btn').offsetParent !== null,
+        donateLinkShown: document.getElementById('donate-link').offsetParent !== null,
       })`,
     },
   }));
