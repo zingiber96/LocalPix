@@ -228,6 +228,13 @@
   "{count} frames at {size} is too much to rebuild at once. Try a smaller size, a lower frame rate or fewer frames.": "{count} Bilder mit {size} sind zu viel auf einmal. Eine kleinere Größe, eine niedrigere Bildrate oder weniger Bilder helfen.",
 
   "offline image converter": "Offline-Bildkonverter",
+  "Help wiki": "Hilfe-Wiki",
+  "What's new": "Neuerungen",
+  "What's new in LocalPix {version}": "Neu in LocalPix {version}",
+  "Need help? Visit the wiki": "Hilfe nötig? Zum Wiki",
+  "Password-protected PDFs now show a clear message instead of converting to a blank page.": "Passwortgeschützte PDFs zeigen jetzt eine klare Meldung, statt als leere Seite konvertiert zu werden.",
+  "PDF pages are now drawn by PDFium, the same engine Chrome uses.": "PDF-Seiten werden jetzt mit PDFium dargestellt, der Engine, die auch Chrome nutzt.",
+  "The help wiki is now linked at the bottom of the window.": "Das Hilfe-Wiki ist jetzt unten im Fenster verlinkt.",
   "Check for updates": "Nach Updates suchen",
   "Are you enjoying LocalPix? Help others find it by starring it on GitHub!": "Gefällt dir LocalPix? Hilf anderen, es zu finden, und gib ihm einen Stern auf GitHub!",
   "Open GitHub": "GitHub öffnen",
