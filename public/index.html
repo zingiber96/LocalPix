@@ -4209,7 +4209,7 @@
     }
 
     const lmStudioSteps = ({ json }) => el('details', { name: 'ai-app' }, el('summary', { text: 'LM Studio' }),
-      para(t('In LM Studio, open the Program tab on the right, then Install, then Edit mcp.json. Paste this and save.')),
+      para(t('In LM Studio, open the right sidebar and its hammer tab. Under Integrations, click Install, then Edit mcp.json. Paste this, save, and switch on mcp/localpix in the same list.')),
       el('pre', { class: 'ai-json', text: json }), copyButton(json),
       para(t('If the file already lists other servers, add only the "localpix" part next to them.'), 'muted'));
 

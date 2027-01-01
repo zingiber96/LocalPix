@@ -320,7 +320,7 @@
   "Variable": "变量",
   "Value": "值",
   "Copied": "已复制",
-  "In LM Studio, open the Program tab on the right, then Install, then Edit mcp.json. Paste this and save.": "在 LM Studio 中打开右侧的“Program”标签页，依次选择“Install”和“Edit mcp.json”。粘贴以下内容并保存。",
+  "In LM Studio, open the right sidebar and its hammer tab. Under Integrations, click Install, then Edit mcp.json. Paste this, save, and switch on mcp/localpix in the same list.": "在 LM Studio 中打开右侧边栏，切换到锤子图标的标签页。在“Integrations”下点击“Install”，再点击“Edit mcp.json”。粘贴以下内容并保存，然后在同一列表中打开“mcp/localpix”。",
   "If the file already lists other servers, add only the \"localpix\" part next to them.": "如果文件中已有其他服务器，只需将“localpix”部分添加到它们旁边。",
   "Other apps": "其他应用",
   "Any app that can start a local MCP server works. Most take these settings.": "任何能启动本地 MCP 服务器的应用都可以使用。大多数应用接受这些设置。",

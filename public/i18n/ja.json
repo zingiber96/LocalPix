@@ -320,7 +320,7 @@
   "Variable": "変数",
   "Value": "値",
   "Copied": "コピーしました",
-  "In LM Studio, open the Program tab on the right, then Install, then Edit mcp.json. Paste this and save.": "LM Studioで右側の「Program」タブを開き、「Install」、「Edit mcp.json」の順に選びます。これを貼り付けて保存してください。",
+  "In LM Studio, open the right sidebar and its hammer tab. Under Integrations, click Install, then Edit mcp.json. Paste this, save, and switch on mcp/localpix in the same list.": "LM Studioで右のサイドバーを開き、ハンマーのタブを選びます。「Integrations」の「Install」、「Edit mcp.json」の順にクリックし、これを貼り付けて保存します。最後に、同じ一覧で「mcp/localpix」をオンにしてください。",
   "If the file already lists other servers, add only the \"localpix\" part next to them.": "ファイルに他のサーバーがすでにある場合は、「localpix」の部分だけをその隣に追加してください。",
   "Other apps": "その他のアプリ",
   "Any app that can start a local MCP server works. Most take these settings.": "ローカルのMCPサーバーを起動できるアプリなら使えます。ほとんどのアプリはこの設定に対応しています。",

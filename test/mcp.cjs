@@ -135,6 +135,7 @@ async function makeInputs() {
 async function run() {
   await makeInputs();
   const red = path.join(photos, 'red.png');
+  const before = fs.readFileSync(red);
 
   // -- The switch ---------------------------------------------------------------
   client = await connect();
@@ -198,9 +199,25 @@ async function run() {
   check('a missing allowed folder doesn\'t get in the way', !(await convert({ paths: [red], format: 'png' })).error);
   configure(on);
 
+  // -- Checking its own work --------------------------------------------------------
+  cleanOut();
+  await sharp(before).toFile(path.join(out, 'older.png'));
+  await convert({ paths: [red], format: 'webp' });
+  const result = path.join(out, 'red.webp');
+  r = await call('image_info', { paths: [result] });
+  check('can look up a file it just made', !r.error && /200×100/.test(r.text), r.text);
+  r = await call('image_info', { paths: [out] });
+  check('sees only its own files in the output folder', !r.error && r.text.includes('red.webp') && !r.text.includes('older'), r.text);
+  check('but no other file there', (await call('image_info', { paths: [path.join(out, 'older.png')] })).error);
+  check('and can\'t convert from there', (await convert({ paths: [result], format: 'png' })).error);
+  fs.copyFileSync(path.join(secret, 'hidden.png'), result);
+  check('nor a file put in its place', (await call('image_info', { paths: [result] })).error);
+  configure({ enabled: false, folders: [photos] });
+  check('and nothing once switched off', (await call('image_info', { paths: [out] })).error);
+  configure(on);
+
   // -- Converting ---------------------------------------------------------------
   cleanOut();
-  const before = fs.readFileSync(red);
   await convert({ paths: [red], format: 'jpg', output_folder: path.join(photos, 'made', 'here') });
   check('saves in a new folder inside an allowed one', fs.existsSync(path.join(photos, 'made', 'here', 'red.jpg')));
   await convert({ paths: [red], format: 'png', output_folder: photos });
