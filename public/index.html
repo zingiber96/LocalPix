@@ -4186,14 +4186,14 @@
     const para = (text, cls) => el('p', { class: cls, text });
 
     function claudeSteps({ opensClaude, json }) {
-      const install = () => para(t('In the Claude app, open Settings and find Extensions, which newer versions have under Desktop app. Open Advanced settings, click Install Extension and choose LocalPix.mcpb.'));
+      const install = () => para(t('In the Claude app, open Settings, then Desktop app, then Extensions. Open Advanced settings, click Install extension and choose LocalPix.mcpb. Older versions have Extensions directly in Settings.'));
       const showFile = (style) => el('button', { type: 'button', class: `btn ${style} btn-sm`, text: t('Show the file'), onclick: () => ai.showExtension() });
       if (!opensClaude) {
         return el('details', { name: 'ai-app' }, el('summary', { text: 'Claude' }),
           para(t('Click the button to make LocalPix.mcpb, the file Claude needs. It goes into your Downloads folder.')),
           el('div', { class: 'ai-row' }, showFile('btn-primary')),
           install(),
-          para(t('If that doesn\'t work, open Settings in Claude, then Developer, then Edit Config. Add this to the file and keep what is already there. Save, then quit Claude completely and open it again.'), 'muted'),
+          para(t('If that doesn\'t work, go back to Extensions and click Edit config under Local MCP servers. Add this to the file and keep what is already there. Save, then quit Claude completely and open it again.'), 'muted'),
           el('pre', { class: 'ai-json', text: json }), copyButton(json));
       }
       const note = para('', 'ai-warning');
