@@ -37,6 +37,8 @@
        can override the same set without touching component rules.
        --------------------------------------------------------------------- */
     :root {
+      color-scheme: light; /* scrollbars and other parts the browser draws */
+
       /* Surface */
       --bg:            oklch(0.985 0.003 250);
       --surface:       #ffffff;
@@ -82,6 +84,7 @@
        --------------------------------------------------------------------- */
     @media (prefers-color-scheme: dark) {
       :root:not([data-theme="light"]) {
+        color-scheme: dark;
         --bg:            oklch(0.16 0.014 250);
         --surface:       oklch(0.20 0.014 250);
         --surface-2:     oklch(0.245 0.014 250);
@@ -109,6 +112,7 @@
 
     /* Explicit dark override (toggle) */
     :root[data-theme="dark"] {
+      color-scheme: dark;
       --bg:            oklch(0.16 0.014 250);
       --surface:       oklch(0.20 0.014 250);
       --surface-2:     oklch(0.245 0.014 250);
@@ -4181,7 +4185,17 @@
       el('span', { class: 'ai-label', text: label }), el('code', { text: value }), copyButton(value));
     const para = (text, cls) => el('p', { class: cls, text });
 
-    function claudeSteps() {
+    function claudeSteps({ opensClaude, json }) {
+      const install = () => para(t('In the Claude app, open Settings and find Extensions, which newer versions have under Desktop app. Open Advanced settings, click Install Extension and choose LocalPix.mcpb.'));
+      const showFile = (style) => el('button', { type: 'button', class: `btn ${style} btn-sm`, text: t('Show the file'), onclick: () => ai.showExtension() });
+      if (!opensClaude) {
+        return el('details', { name: 'ai-app' }, el('summary', { text: 'Claude' }),
+          para(t('Click the button to make LocalPix.mcpb, the file Claude needs. It goes into your Downloads folder.')),
+          el('div', { class: 'ai-row' }, showFile('btn-primary')),
+          install(),
+          para(t('If that doesn\'t work, open Settings in Claude, then Developer, then Edit Config. Add this to the file and keep what is already there. Save, then quit Claude completely and open it again.'), 'muted'),
+          el('pre', { class: 'ai-json', text: json }), copyButton(json));
+      }
       const note = para('', 'ai-warning');
       note.hidden = true;
       return el('details', { name: 'ai-app' }, el('summary', { text: 'Claude' }),
@@ -4193,9 +4207,10 @@
               note.hidden = opened;
               if (!opened) setText(note, t('No app opened. Is the Claude desktop app installed?'));
             } }),
-          el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: t('Show the file'), onclick: () => ai.showExtension() })),
+          showFile('btn-ghost')),
         note,
-        para(t('If nothing happens, choose "Show the file", then drag that file into the Claude window.'), 'muted'));
+        para(t('If nothing happens, choose "Show the file". LocalPix.mcpb is then in your Downloads folder.'), 'muted'),
+        install());
     }
 
     function chatgptSteps({ launch }) {

@@ -25,6 +25,10 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
 - When a file name is already taken, LocalPix adds a short number, as in
   `beach (2).webp`, instead of a long one like `beach_1798178990380.webp`.
 
+### Fixed
+
+- Scrollbars are dark in the dark theme. On Windows they were bright white.
+
 ## [1.5.1] — 2026-12-31
 
 ### Added

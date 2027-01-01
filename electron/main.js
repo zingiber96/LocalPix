@@ -253,6 +253,9 @@ function aiStatus() {
     folders: Array.isArray(folders) ? folders : [],
     outputDir: getOutputDir(),
     needsMove: aiSetup.needsMove(),
+    // The Claude app for Windows doesn't register for its own extension files,
+    // so opening one there only asks which app to use.
+    opensClaude: process.platform !== 'win32',
     launch,
     json: aiSetup.settingsJson(launch),
   };
@@ -279,21 +282,19 @@ ipcMain.handle('localpix:ai-add-folder', async () => {
 ipcMain.handle('localpix:ai-remove-folder', (_event, folder) =>
   saveAiConnection({ folders: aiStatus().folders.filter((f) => f !== folder) }));
 
-// Make the extension file for Claude Desktop and open it, which starts the
-// installation there. Returns whether an app took it.
-// Windows hides a Store app's settings folder from other apps, so there it
-// goes into Downloads.
-const extensionPath = path.join(app.getPath(process.windowsStore ? 'downloads' : 'userData'), 'LocalPix.mcpb');
-function writeClaudeExtension() {
-  fs.writeFileSync(extensionPath, aiSetup.claudeExtension(aiSetup.launchCommand(configPath), app.getVersion()));
+// Make the extension file for Claude Desktop. Opening it starts the
+// installation there, and the answer says whether an app took it. To be picked
+// by hand it goes into Downloads, which is easy to find in Claude's file window.
+function writeClaudeExtension(folder) {
+  const file = path.join(app.getPath(folder), 'LocalPix.mcpb');
+  fs.writeFileSync(file, aiSetup.claudeExtension(aiSetup.launchCommand(configPath), app.getVersion()));
+  return file;
 }
 ipcMain.handle('localpix:ai-open-claude', async () => {
-  writeClaudeExtension();
-  return (await shell.openPath(extensionPath)) === '';
+  return (await shell.openPath(writeClaudeExtension('userData'))) === '';
 });
 ipcMain.handle('localpix:ai-show-extension', () => {
-  writeClaudeExtension();
-  shell.showItemInFolder(extensionPath);
+  shell.showItemInFolder(writeClaudeExtension('downloads'));
 });
 
 // macOS Dock icon — swap between light and dark variants when the system
