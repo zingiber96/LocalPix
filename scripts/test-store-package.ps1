@@ -51,6 +51,12 @@ foreach ($format in 'webp', 'avif', 'jpeg') {
 Get-Process LocalPix | Stop-Process -Force
 Start-Sleep 2
 
+# Start the AI app connection with the settings the app tells people to paste.
+$env:LOCALPIX_MCP_SETTINGS = $window.aiSettings
+node test/mcp.cjs | Out-Host
+Check 'AI apps can use it' ($LASTEXITCODE -eq 0) $window.aiSettings
+$env:LOCALPIX_MCP_SETTINGS = $null
+
 Remove-AppxPackage $installed.PackageFullName
 Check 'uninstalls' ($null -eq (Get-AppxPackage $appx.identityName))
 Check 'keeps converted files' ((Get-ChildItem $output).Count -ge 3)

@@ -12,6 +12,8 @@ on:
     paths:
       - 'build/appx/**'
       - 'electron/**'
+      - 'lib/mcp.js'
+      - 'test/mcp.cjs'
       - 'package.json'
       - 'package-lock.json'
       - 'scripts/*store*'

@@ -1,0 +1,6 @@
+<!-- Lets AI apps start the Store version (electron/ai-setup.js). Its folder changes with every update; this shortcut doesn't. -->
+<uap3:Extension xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3" xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10" Category="windows.appExecutionAlias" Executable="app\LocalPix.exe" EntryPoint="Windows.FullTrustApplication">
+  <uap3:AppExecutionAlias>
+    <desktop:ExecutionAlias Alias="localpix.exe" />
+  </uap3:AppExecutionAlias>
+</uap3:Extension>

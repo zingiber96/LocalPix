@@ -1,5 +1,5 @@
 // Reads the footer of a running LocalPix started with --remote-debugging-port,
-// to check what the Store version shows. Prints JSON. Used by
+// to check what the Store version shows, and its settings for AI apps. Prints JSON. Used by
 // scripts/test-store-package.ps1.
 const port = process.argv[2];
 
@@ -23,12 +23,14 @@ const port = process.argv[2];
     method: 'Runtime.evaluate',
     params: {
       returnByValue: true,
-      expression: `({
+      awaitPromise: true,
+      expression: `(async () => ({
         isStoreApp: window.localpix.isStoreApp,
+        aiSettings: (await window.localpix.ai.status()).json,
         footer: document.querySelector('.app-footer').innerText.replace(/\\s+/g, ' ').trim(),
         updateButtonShown: document.getElementById('update-check-btn').offsetParent !== null,
         donateLinkShown: document.getElementById('donate-link').offsetParent !== null,
-      })`,
+      }))()`,
     },
   }));
   console.log(JSON.stringify((await answer).result.result.value));

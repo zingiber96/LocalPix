@@ -7,7 +7,7 @@
   "main": "electron/main.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/i18n.cjs && node test/run.cjs",
+    "test": "node test/i18n.cjs && node test/mcp.cjs && node test/run.cjs",
     "app": "electron .",
     "dist": "electron-builder --mac",
     "dist:mac": "electron-builder --mac",
@@ -21,13 +21,16 @@
   "dependencies": {
     "@hyzyla/pdfium": "^3.0.1",
     "@imagemagick/magick-wasm": "^0.0.40",
+    "@modelcontextprotocol/server": "^2.6.0",
     "express": "^4.22.3",
     "express-rate-limit": "^8.7.1",
     "flashraw": "^0.7.0",
     "multer": "^2.5.0",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "electron": "^45.8.3",
     "electron-builder": "^26.18.0"
   },
@@ -54,7 +57,10 @@
       "public/**/*",
       "package.json",
       "!node_modules/@hyzyla/pdfium/dist/*.base64*",
-      "!node_modules/@hyzyla/pdfium/dist/*.esm.*"
+      "!node_modules/@hyzyla/pdfium/dist/*.esm.*",
+      "!node_modules/{@modelcontextprotocol,@opentelemetry,zod}/**/*.{map,mjs,mts,cts,ts}",
+      "!node_modules/@opentelemetry/api/build/{esm,esnext}/**",
+      "!node_modules/zod/{src,v3,mini,v4-mini}/**"
     ],
     "asarUnpack": [
       "node_modules/sharp/**/*",
@@ -88,6 +94,7 @@
       "displayName": "LocalPix by James Folsom",
       "applicationId": "LocalPix",
       "backgroundColor": "transparent",
+      "customExtensionsPath": "build/appx/extensions.xml",
       "languages": [
         "en-US",
         "de",
