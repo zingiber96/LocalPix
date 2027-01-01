@@ -124,7 +124,7 @@ An AI app on the same computer, such as Claude, ChatGPT or LM Studio, can use Lo
 
 1. Click **Connect AI apps** at the bottom of the LocalPix window.
 2. Turn on **Let AI apps use LocalPix** and add the folders AI apps may use.
-3. Follow the steps for your AI app in the same window. For Claude it is one button; ChatGPT and LM Studio need a few settings copied over.
+3. Follow the steps for your AI app in the same window. For Claude on a Mac it is one button. On Windows, LocalPix makes a file that you install from Claude's settings. ChatGPT and LM Studio need a few settings copied over.
 
 **What an AI app can do:** convert, resize and compress images in those folders, and look up their format, size and dimensions. Converted files go to your LocalPix output folder, unless you ask for one of the allowed folders. Nothing is replaced or deleted, and metadata is removed unless you ask to keep it.
 

@@ -199,6 +199,27 @@ async function run() {
   check('a missing allowed folder doesn\'t get in the way', !(await convert({ paths: [red], format: 'png' })).error);
   configure(on);
 
+  // -- SVG sizes ------------------------------------------------------------------
+  const drawing = path.join(photos, 'drawing.svg');
+  fs.writeFileSync(drawing, '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200"/></svg>');
+  const drawn = async (options) => {
+    cleanOut();
+    await convert({ paths: [drawing], format: 'png', ...options });
+    const { width, height } = await sharp(fs.readFileSync(path.join(out, 'drawing.png'))).metadata();
+    return `${width}x${height}`;
+  };
+  const sizes = [await drawn({}), await drawn({ max_width: 400 }), await drawn({ max_width: 150 }),
+    await drawn({ scale_percent: 300 }), await drawn({ scale_percent: 50 })].join();
+  check('an SVG keeps its size, and max width never enlarges it', sizes === '300x200,300x200,150x100,900x600,150x100', sizes);
+  fs.rmSync(drawing);
+
+  // -- A folder with the images further down ---------------------------------------
+  const outer = path.join(photos, 'outer');
+  fs.mkdirSync(path.join(outer, 'inner'), { recursive: true });
+  r = await call('image_info', { paths: [outer] });
+  check('names the folders inside one without images', r.error && r.text.includes('"inner"'), r.text);
+  fs.rmSync(outer, { recursive: true });
+
   // -- Checking its own work --------------------------------------------------------
   cleanOut();
   await sharp(before).toFile(path.join(out, 'older.png'));
@@ -221,9 +242,11 @@ async function run() {
   await convert({ paths: [red], format: 'jpg', output_folder: path.join(photos, 'made', 'here') });
   check('saves in a new folder inside an allowed one', fs.existsSync(path.join(photos, 'made', 'here', 'red.jpg')));
   await convert({ paths: [red], format: 'png', output_folder: photos });
-  check('never replaces a file', fs.readFileSync(red).equals(before)
-    && fs.readdirSync(photos).filter((n) => /^red_\d+\.png$/.test(n)).length === 1);
-  fs.readdirSync(photos).filter((n) => /^red_/.test(n)).forEach((n) => fs.rmSync(path.join(photos, n)));
+  await convert({ paths: [red], format: 'png', output_folder: photos });
+  const copies = ['red (2).png', 'red (3).png'].map((n) => path.join(photos, n));
+  check('never replaces a file, and numbers the new ones', fs.readFileSync(red).equals(before)
+    && copies.every((f) => fs.existsSync(f)), fs.readdirSync(photos).join(', '));
+  copies.forEach((f) => fs.rmSync(f));
   fs.rmSync(path.join(photos, 'made'), { recursive: true });
 
   const side = path.join(photos, 'side.jpg');
