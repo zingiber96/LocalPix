@@ -221,9 +221,11 @@ async function run() {
   await convert({ paths: [red], format: 'jpg', output_folder: path.join(photos, 'made', 'here') });
   check('saves in a new folder inside an allowed one', fs.existsSync(path.join(photos, 'made', 'here', 'red.jpg')));
   await convert({ paths: [red], format: 'png', output_folder: photos });
-  check('never replaces a file', fs.readFileSync(red).equals(before)
-    && fs.readdirSync(photos).filter((n) => /^red_\d+\.png$/.test(n)).length === 1);
-  fs.readdirSync(photos).filter((n) => /^red_/.test(n)).forEach((n) => fs.rmSync(path.join(photos, n)));
+  await convert({ paths: [red], format: 'png', output_folder: photos });
+  const copies = ['red (2).png', 'red (3).png'].map((n) => path.join(photos, n));
+  check('never replaces a file, and numbers the new ones', fs.readFileSync(red).equals(before)
+    && copies.every((f) => fs.existsSync(f)), fs.readdirSync(photos).join(', '));
+  copies.forEach((f) => fs.rmSync(f));
   fs.rmSync(path.join(photos, 'made'), { recursive: true });
 
   const side = path.join(photos, 'side.jpg');
