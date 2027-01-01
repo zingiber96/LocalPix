@@ -3665,7 +3665,7 @@
     try {
       // "Convert all pages" for PDFs: one request per page. The filename
       // template (or its {name} default) gets a -p<N> suffix per page so
-      // the outputs sort together instead of colliding into timestamps.
+      // the outputs sort together and keep their page numbers.
       const allPages = entry.kind === 'pdf' && pdfAllPages.checked && (entry.pdfPages || 0) > 1;
       let results;
       if (allPages) {
