@@ -7,6 +7,8 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.6.0] — 2027-01-02
+
 ### Added
 
 - **Connect AI apps.** An AI app on the same computer, such as Claude, ChatGPT

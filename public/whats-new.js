@@ -13,10 +13,10 @@
   if (typeof module === 'object' && module.exports) module.exports = notes;
   else root.LocalPixWhatsNew = notes;
 })(typeof self !== 'undefined' ? self : this, {
-  version: '1.5.1',
+  version: '1.6.0',
   changes: [
-    'Password-protected PDFs now show a clear message instead of converting to a blank page.',
-    'PDF pages are now drawn by PDFium, the same engine Chrome uses.',
-    'The help wiki is now linked at the bottom of the window.',
+    'AI apps such as Claude, ChatGPT and LM Studio can convert images with LocalPix, if you turn it on. See “Connect AI apps” at the bottom of the window.',
+    'If a file name is already taken, the new file gets a short number, as in “beach (2).webp”.',
+    'Scrollbars are now dark in the dark theme.',
   ],
 });

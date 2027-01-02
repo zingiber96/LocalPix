@@ -87,6 +87,13 @@ Theme: complete, granular control over every conversion.
 - **What's new banner** after an update, help wiki and Donate links, and a
   one-time star request
 
+### v1.6.0 — Connect AI apps
+- **MCP connection**, so AI apps on the same computer (such as Claude, ChatGPT
+  and LM Studio) can convert images with LocalPix
+- **"Connect AI apps" window**: off by default, works only in folders the user
+  allows, never overwrites or deletes files
+- **Short numbers** for repeated file names, as in `beach (2).webp`
+
 > Threaded through these: the WEBPConvert → LocalConvert → LocalPix rebrand,
 > the redesigned UI, app icons, user-selectable output folder, and dark mode —
 > none on the original feature roadmap, all shipped.
@@ -98,12 +105,6 @@ Theme: complete, granular control over every conversion.
 LocalPix stays a simple, lightweight, offline image converter. New features
 should make converting easier, not turn it into an editor. Version contents and
 order can change as feedback comes in.
-
-### v1.6 — Connect AI apps
-- 🔨 MCP connection, so AI apps on the same computer (such as Claude Desktop)
-  can convert images with LocalPix
-- 🔨 "Connect AI apps" panel: off by default, works only in folders the user
-  allows, never overwrites or deletes files
 
 ### v1.7 — Smart choices
 - 📋 Live quality preview with size estimate
