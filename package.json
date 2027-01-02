@@ -1,13 +1,13 @@
 {
   "name": "localpix",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "Local, offline image converter — batch-convert between JPEG, PNG, WebP, AVIF, GIF, TIFF, BMP, ICO and more.",
   "license": "MIT",
   "author": "James Folsom",
   "main": "electron/main.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/i18n.cjs && node test/run.cjs",
+    "test": "node test/i18n.cjs && node test/mcp.cjs && node test/run.cjs",
     "app": "electron .",
     "dist": "electron-builder --mac",
     "dist:mac": "electron-builder --mac",
@@ -15,18 +15,22 @@
     "_prep:win-arm64": "npm install --no-save --include=optional --os=win32 --cpu=arm64 sharp",
     "dist:win": "npm run _prep:win-x64 && electron-builder --win --x64",
     "dist:win-all": "npm run _prep:win-x64 && npm run _prep:win-arm64 && electron-builder --win --x64 --arm64",
+    "dist:store": "electron-builder --win appx --x64",
     "dist:all": "npm run _prep:win-x64 && electron-builder --mac --win --x64"
   },
   "dependencies": {
     "@hyzyla/pdfium": "^3.0.1",
     "@imagemagick/magick-wasm": "^0.0.40",
+    "@modelcontextprotocol/server": "^2.6.0",
     "express": "^4.22.3",
     "express-rate-limit": "^8.7.1",
     "flashraw": "^0.7.0",
     "multer": "^2.5.0",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "electron": "^45.8.3",
     "electron-builder": "^26.18.0"
   },
@@ -53,7 +57,10 @@
       "public/**/*",
       "package.json",
       "!node_modules/@hyzyla/pdfium/dist/*.base64*",
-      "!node_modules/@hyzyla/pdfium/dist/*.esm.*"
+      "!node_modules/@hyzyla/pdfium/dist/*.esm.*",
+      "!node_modules/{@modelcontextprotocol,@opentelemetry,zod}/**/*.{map,mjs,mts,cts,ts}",
+      "!node_modules/@opentelemetry/api/build/{esm,esnext}/**",
+      "!node_modules/zod/{src,v3,mini,v4-mini}/**"
     ],
     "asarUnpack": [
       "node_modules/sharp/**/*",
@@ -79,6 +86,25 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
+    },
+    "appx": {
+      "identityName": "JamesFolsom.LocalPixbyJamesFolsom",
+      "publisher": "CN=65AE0AD2-43B5-47C8-8CFC-20AD4E2C218F",
+      "publisherDisplayName": "James Folsom",
+      "displayName": "LocalPix by James Folsom",
+      "applicationId": "LocalPix",
+      "backgroundColor": "transparent",
+      "customExtensionsPath": "build/appx/extensions.xml",
+      "languages": [
+        "en-US",
+        "de",
+        "es",
+        "fr",
+        "pt-BR",
+        "ja",
+        "zh-Hans"
+      ],
+      "artifactName": "${productName}-Store-${version}.${ext}"
     }
   }
 }

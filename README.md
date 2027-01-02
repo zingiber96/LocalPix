@@ -118,6 +118,22 @@ Animated AVIF makes small files but is slow to encode. Small clips take seconds;
 
 Turning **Strip metadata** off has no effect on animated AVIF, or on animations that are resized, cropped or have frames dropped. Those are rebuilt frame by frame, without the original metadata.
 
+## Connect AI apps
+
+An AI app on the same computer, such as Claude, ChatGPT or LM Studio, can use LocalPix to convert images for you. Ask it something like "convert the photos in my Holiday folder to WebP, at most 2000 pixels wide". It works through [MCP](https://modelcontextprotocol.io), a common way for AI apps to use other programs. It is off until you turn it on.
+
+1. Click **Connect AI apps** at the bottom of the LocalPix window.
+2. Turn on **Let AI apps use LocalPix** and add the folders AI apps may use.
+3. Follow the steps for your AI app in the same window. For Claude on a Mac it is one button. On Windows, LocalPix makes a file that you install from Claude's settings. ChatGPT and LM Studio need a few settings copied over.
+
+**What an AI app can do:** convert, resize and compress images in those folders, and look up their format, size and dimensions. Converted files go to your LocalPix output folder, unless you ask for one of the allowed folders. Nothing is replaced or deleted, and metadata is removed unless you ask to keep it.
+
+**What an AI app sees:** file and folder names, file sizes, dimensions and error messages. LocalPix doesn't give it your pictures, camera details or the location of a photo. Claude and ChatGPT are online services, so what they see is sent to the company behind them. With a model that runs on your own computer, as in LM Studio, it can all stay there.
+
+The folder list limits what LocalPix does for an AI app. If the AI app has other ways to open your files, this doesn't change them.
+
+To stop, turn the switch off. It takes effect right away.
+
 ## Privacy controls
 
 By default, LocalPix **strips EXIF, GPS coordinates, and other metadata** from converted images. This is the safe choice if you're sharing photos publicly — your camera model, location, software, and timestamps stay private.
@@ -153,6 +169,9 @@ Online converters upload your image to their server, process it, and let you dow
 - Dependent on their service being up
 
 LocalPix avoids all of that.
+
+**Can ChatGPT or Claude see my photos through LocalPix?**
+No. If you turn on [Connect AI apps](#connect-ai-apps), an AI app gets file names, sizes, dimensions and error messages, only for the folders you pick. It doesn't get the pictures. The connection is off unless you turn it on, and LocalPix itself sends nothing over the internet for it.
 
 **Can I resize, rotate, or crop images while converting?**
 Yes — open the **Transforms** section in the app (collapsed by default; click the chevron). You can resize (max dimension, percentage, or exact dimensions), rotate in 90° increments, flip horizontally or vertically, crop to a fixed aspect ratio (1:1, 4:3, 3:2, 16:9, or custom), and choose a resampling kernel. Transforms apply in a fixed order — crop → orient → resize — so the result is predictable. Global transforms apply to every file; the pencil button on a file row opens per-file settings (format, options, and transforms) that override the globals for just that file.
@@ -206,8 +225,10 @@ Adding a new format is one dispatch table entry per side (server + frontend conf
 
 ```
 LocalPix/
-├── server.js              # Express server + ENCODERS dispatch table
+├── server.js              # Express server for the app's window
 ├── lib/
+│   ├── convert.js         # Decoding, transforms, saving + ENCODERS dispatch table
+│   ├── mcp.js             # AI app connection: its tools and folder limits
 │   ├── magick.js          # Lazy-init wrapper around magick-wasm
 │   ├── pdf.js             # PDF page rendering (PDFium)
 │   ├── fonts/             # Font for Chinese, Japanese and Korean PDFs that don't embed one
@@ -217,6 +238,8 @@ LocalPix/
 │   └── avis.js            # Animated AVIF file wrapper
 ├── electron/
 │   ├── main.js            # Electron main: window, menus, folder picker, dock-icon swap
+│   ├── mcp.js             # The program AI apps start (no window)
+│   ├── ai-setup.js        # Start command and Claude extension file for AI apps
 │   └── preload.js         # contextBridge → window.localpix IPC API
 ├── public/
 │   ├── index.html         # Single-file frontend (vanilla JS, no build)
@@ -250,6 +273,7 @@ npm run app        # Electron desktop window (the full LocalPix experience)
 npm run dist:mac       # macOS .dmg (Apple Silicon)
 npm run dist:win       # Windows installer .exe (x64)
 npm run dist:win-all   # Windows x64 AND ARM64
+npm run dist:store     # Microsoft Store package .appx (x64, Windows only)
 npm run dist:all       # macOS + Windows x64 in one shot
 ```
 
@@ -278,7 +302,7 @@ For testing the build pipeline without creating a release, use the **workflow_di
 
 ### Adding a new output format
 
-1. Add an entry to `ENCODERS` in `server.js` (existing entries are good templates — sharp-native ones return `pipeline.format().toBuffer()`, magick-routed ones go through `lib/magick.js`).
+1. Add an entry to `ENCODERS` in `lib/convert.js` (existing entries are good templates — sharp-native ones return `pipeline.format().toBuffer()`, magick-routed ones go through `lib/magick.js`).
 2. Add an entry to `FORMAT_OPTIONS` in `public/index.html` for the UI options panel.
 3. Add a `<button>` to the segmented selector and an `<option>` to the hidden `<select>` (kept in sync alphabetically).
 
@@ -307,6 +331,8 @@ When you add interface text, wrap it in `t('…')` (or `tn('{n} file', '{n} file
 | `@imagemagick/magick-wasm` | WASM ImageMagick for the long-tail formats |
 | `@hyzyla/pdfium` | WASM build of PDFium, renders PDF pages |
 | `flashraw` | WASM decoder for camera RAW files |
+| `@modelcontextprotocol/server` | Speaks MCP with AI apps |
+| `zod` | Describes and checks what AI apps may ask for |
 
 ### Contributing
 

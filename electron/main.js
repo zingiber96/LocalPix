@@ -2,6 +2,7 @@ const { app, BrowserWindow, Menu, shell, dialog, ipcMain, nativeTheme, nativeIma
 const path = require('path');
 const fs = require('fs');
 const i18n = require('../public/i18n');
+const aiSetup = require('./ai-setup');
 
 // Mark ourselves to the embedded server so /api/config can tell the frontend
 // it's running inside the desktop app (controls whether the "Change…" button
@@ -237,6 +238,63 @@ ipcMain.handle('localpix:set-presets', (_event, presets) => {
   }
   writeConfig({ ...readConfig(), presets });
   return true;
+});
+
+// -- AI app connection ---------------------------------------------------------
+// The "Connect AI apps" window. The connection itself is a separate program
+// (electron/mcp.js) that AI apps start; it reads what is saved here from
+// config.json on every request.
+
+function aiStatus() {
+  const { enabled, folders } = readConfig().aiConnection || {};
+  const launch = aiSetup.launchCommand(configPath);
+  return {
+    enabled: enabled === true,
+    folders: Array.isArray(folders) ? folders : [],
+    outputDir: getOutputDir(),
+    needsMove: aiSetup.needsMove(),
+    // The Claude app for Windows doesn't register for its own extension files,
+    // so opening one there only asks which app to use.
+    opensClaude: process.platform !== 'win32',
+    launch,
+    json: aiSetup.settingsJson(launch),
+  };
+}
+
+function saveAiConnection(changes) {
+  const cfg = readConfig();
+  // The connection can't ask Electron where Documents is, so write it down.
+  writeConfig({ ...cfg, aiConnection: { ...cfg.aiConnection, ...changes, defaultOutputDir } });
+  return aiStatus();
+}
+
+ipcMain.handle('localpix:ai-status', () => aiStatus());
+ipcMain.handle('localpix:ai-enable', (_event, enabled) => saveAiConnection({ enabled: enabled === true }));
+// Folders are only ever added through the system's own folder picker.
+ipcMain.handle('localpix:ai-add-folder', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: t('Choose a folder AI apps may use'),
+    properties: ['openDirectory', 'createDirectory', 'multiSelections'],
+  });
+  if (result.canceled) return aiStatus();
+  return saveAiConnection({ folders: [...new Set([...aiStatus().folders, ...result.filePaths])] });
+});
+ipcMain.handle('localpix:ai-remove-folder', (_event, folder) =>
+  saveAiConnection({ folders: aiStatus().folders.filter((f) => f !== folder) }));
+
+// Make the extension file for Claude Desktop. Opening it starts the
+// installation there, and the answer says whether an app took it. To be picked
+// by hand it goes into Downloads, which is easy to find in Claude's file window.
+function writeClaudeExtension(folder) {
+  const file = path.join(app.getPath(folder), 'LocalPix.mcpb');
+  fs.writeFileSync(file, aiSetup.claudeExtension(aiSetup.launchCommand(configPath), app.getVersion()));
+  return file;
+}
+ipcMain.handle('localpix:ai-open-claude', async () => {
+  return (await shell.openPath(writeClaudeExtension('userData'))) === '';
+});
+ipcMain.handle('localpix:ai-show-extension', () => {
+  shell.showItemInFolder(writeClaudeExtension('downloads'));
 });
 
 // macOS Dock icon — swap between light and dark variants when the system

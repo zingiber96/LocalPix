@@ -56,6 +56,10 @@ jobs:
           node --check server.js
           node --check electron/main.js
           node --check electron/preload.js
+          node --check electron/mcp.js
+          node --check electron/ai-setup.js
+          node --check lib/convert.js
+          node --check lib/mcp.js
           node --check lib/magick.js
           node --check lib/raw.js
 

@@ -7,6 +7,30 @@ and this project loosely follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.6.0] — 2027-01-02
+
+### Added
+
+- **Connect AI apps.** An AI app on the same computer, such as Claude, ChatGPT
+  or LM Studio, can use LocalPix to convert, resize and compress images, and
+  to look up their format, size and dimensions. Open it with "Connect AI apps"
+  at the bottom of the window. It is off until you turn it on, works only in
+  the folders you pick, never replaces or deletes a file, and removes metadata
+  unless you ask to keep it. The AI app sees file names, sizes, dimensions and
+  error messages, but not your pictures. It adds about 3 MB to the app.
+- **A Microsoft Store version for Windows**, "LocalPix by James Folsom". It is
+  the same app, except that the Store updates it, so it has no "Check for
+  updates" button. It isn't in the Store yet.
+
+### Changed
+
+- When a file name is already taken, LocalPix adds a short number, as in
+  `beach (2).webp`, instead of a long one like `beach_1798178990380.webp`.
+
+### Fixed
+
+- Scrollbars are dark in the dark theme. On Windows they were bright white.
+
 ## [1.5.1] — 2026-12-31
 
 ### Added

@@ -87,6 +87,13 @@ Theme: complete, granular control over every conversion.
 - **What's new banner** after an update, help wiki and Donate links, and a
   one-time star request
 
+### v1.6.0 — Connect AI apps
+- **MCP connection**, so AI apps on the same computer (such as Claude, ChatGPT
+  and LM Studio) can convert images with LocalPix
+- **"Connect AI apps" window**: off by default, works only in folders the user
+  allows, never overwrites or deletes files
+- **Short numbers** for repeated file names, as in `beach (2).webp`
+
 > Threaded through these: the WEBPConvert → LocalConvert → LocalPix rebrand,
 > the redesigned UI, app icons, user-selectable output folder, and dark mode —
 > none on the original feature roadmap, all shipped.
@@ -98,12 +105,6 @@ Theme: complete, granular control over every conversion.
 LocalPix stays a simple, lightweight, offline image converter. New features
 should make converting easier, not turn it into an editor. Version contents and
 order can change as feedback comes in.
-
-### v1.6 — Connect AI apps
-- 📋 MCP connection, so AI apps on the same computer (such as Claude Desktop)
-  can convert images with LocalPix
-- 📋 "Connect AI apps" panel: off by default, works only in folders the user
-  allows, never overwrites or deletes files
 
 ### v1.7 — Smart choices
 - 📋 Live quality preview with size estimate
@@ -174,6 +175,9 @@ order can change as feedback comes in.
   footer's user-initiated "Check for updates" makes one anonymous GET to the
   GitHub Releases API — never automatic, never carrying data. Any future
   network touch must meet that same bar and be documented in the README FAQ.
+  The AI app connection (v1.6) keeps to this: it talks to the AI app through
+  stdin and stdout, opens no port, and is off until the user turns it on. It
+  passes on names, sizes, dimensions and errors, never pixels or metadata.
 - **Hybrid decode** — `sharp` owns the hot path (and the byte-identical
   guarantee depends on it); `lib/pdf.js` and `lib/raw.js` own PDF and camera
   RAW; `lib/magick.js` owns everything else. Adding a

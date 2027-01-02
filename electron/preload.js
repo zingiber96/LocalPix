@@ -5,6 +5,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('localpix', {
+  // True only in the copy installed from the Microsoft Store.
+  isStoreApp:         process.windowsStore === true,
   getOutputFolder:    () => ipcRenderer.invoke('localpix:get-output-folder'),
   selectOutputFolder: () => ipcRenderer.invoke('localpix:select-output-folder'),
   openOutputFolder:   () => ipcRenderer.invoke('localpix:open-output-folder'),
@@ -22,6 +24,16 @@ contextBridge.exposeInMainWorld('localpix', {
   // new port every launch.
   settings:           ipcRenderer.sendSync('localpix:get-settings'),
   saveSetting:        (name, value) => ipcRenderer.invoke('localpix:save-setting', name, value),
+  // The "Connect AI apps" window. Each of the first four answers with the
+  // connection's current state.
+  ai: {
+    status:        () => ipcRenderer.invoke('localpix:ai-status'),
+    enable:        (on) => ipcRenderer.invoke('localpix:ai-enable', on),
+    addFolder:     () => ipcRenderer.invoke('localpix:ai-add-folder'),
+    removeFolder:  (folder) => ipcRenderer.invoke('localpix:ai-remove-folder', folder),
+    openInClaude:  () => ipcRenderer.invoke('localpix:ai-open-claude'),
+    showExtension: () => ipcRenderer.invoke('localpix:ai-show-extension'),
+  },
   // Subscribe to changes pushed by the main process (e.g. after the user
   // changes the folder via the menu rather than the in-window button).
   onOutputFolderChanged: (handler) => {

@@ -174,7 +174,7 @@ const total = (list) => list.reduce((sum, n) => sum + n, 0);
   {
     const r = await convert(port, refIn, 'tpl.png', 'image/png', 'webp',
       { filenameTemplate: '{name}-{width}x{height}' });
-    const ok = r.status === 200 && /^tpl-320x200(_\d+)?\.webp$/.test(r.json.convertedName || '');
+    const ok = r.status === 200 && /^tpl-320x200( \(\d+\))?\.webp$/.test(r.json.convertedName || '');
     check('filename template renders', ok, r.json.convertedName);
   }
 
@@ -309,7 +309,7 @@ const total = (list) => list.reduce((sum, n) => sum + n, 0);
         && worstFrameDiff([second], [want[4]]) < 4, names);
       const again = await convert(port, src.avif, 'ex.avif', MIME.avif, 'png', frames);
       check('repeat extraction gets its own names',
-        again.json.files.every((f, i) => new RegExp(`^ex_\\d+-f00${i + 1}\\.png$`).test(f.convertedName)));
+        again.json.files.every((f, i) => f.convertedName === `ex (2)-f00${i + 1}.png`));
 
       // Choose another output folder as soon as the first frame is saved.
       const home = process.env.LOCALPIX_OUTPUT_DIR;
